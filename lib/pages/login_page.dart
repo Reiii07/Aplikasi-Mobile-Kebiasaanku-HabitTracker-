@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/auth_provider.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -20,14 +22,132 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _submit() {
-    if (_formKey.currentState?.validate() ?? false) {
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final auth = context.read<AuthProvider>();
+    final success = await auth.login(
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
       Navigator.pushReplacementNamed(context, '/home');
+    } else {
+      final msg = auth.errorMessage ??
+          'Login gagal. Silakan daftar akun terlebih dahulu jika belum punya.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
     }
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetEmailController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    final newPasswordController = TextEditingController();
+    bool obscureNewPassword = true;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Row(
+                children: [
+                  Icon(Icons.lock_reset),
+                  SizedBox(width: 8),
+                  Text('Lupa Kata Sandi'),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Masukkan email akun terdaftar dan kata sandi baru (minimal 6 karakter).',
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: resetEmailController,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Email Terdaftar',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: newPasswordController,
+                    obscureText: obscureNewPassword,
+                    decoration: InputDecoration(
+                      labelText: 'Kata Sandi Baru',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscureNewPassword
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                        ),
+                        onPressed: () {
+                          setDialogState(() {
+                            obscureNewPassword = !obscureNewPassword;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    final auth = this.context.read<AuthProvider>();
+                    final ok = await auth.resetPassword(
+                      email: resetEmailController.text.trim(),
+                      newPassword: newPasswordController.text,
+                    );
+                    if (!mounted) return;
+                    if (dialogContext.mounted) {
+                      Navigator.pop(dialogContext);
+                    }
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          ok
+                              ? 'Kata sandi berhasil diperbarui. Silakan masuk.'
+                              : (auth.errorMessage ??
+                                  'Gagal mereset kata sandi.'),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Simpan Sandi'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      resetEmailController.dispose();
+      newPasswordController.dispose();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final isLoading = context.select<AuthProvider, bool>((p) => p.isLoading);
+
     return Scaffold(
       appBar: AppBar(title: const Text('Masuk — KebiasaanKu')),
       body: SingleChildScrollView(
@@ -38,13 +158,31 @@ class _LoginPageState extends State<LoginPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 12),
+              Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Image.asset(
+                    'assets/images/Kebiasaanku_logo.jpeg',
+                    width: 136,
+                    height: 136,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.check_circle_outline,
+                      size: 80,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               Text(
                 'Selamat Datang',
                 style: Theme.of(context).textTheme.headlineSmall,
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 6),
               const Text(
-                'Masuk menggunakan akun Anda untuk mengelola kebiasaan harian.',
+                'Sudah punya akun? Masuk untuk melanjutkan kebiasaan harian Anda.',
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
               TextFormField(
@@ -74,6 +212,9 @@ class _LoginPageState extends State<LoginPage> {
                   border: const OutlineInputBorder(),
                   prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
+                    tooltip: _obscurePassword
+                        ? 'Tampilkan kata sandi'
+                        : 'Sembunyikan kata sandi',
                     icon: Icon(
                       _obscurePassword
                           ? Icons.visibility_off
@@ -91,15 +232,30 @@ class _LoginPageState extends State<LoginPage> {
                   return null;
                 },
               ),
-              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: isLoading ? null : _showForgotPasswordDialog,
+                  child: const Text('Lupa kata sandi?'),
+                ),
+              ),
+              const SizedBox(height: 8),
               FilledButton(
-                onPressed: _submit,
-                child: const Text('Masuk'),
+                onPressed: isLoading ? null : _submit,
+                child: isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Masuk'),
               ),
               const SizedBox(height: 12),
               TextButton(
-                onPressed: () => Navigator.pushNamed(context, '/register'),
-                child: const Text('Belum punya akun? Daftar sekarang'),
+                onPressed: isLoading
+                    ? null
+                    : () => Navigator.pushNamed(context, '/register'),
+                child: const Text('Belum punya akun? Buat akun dulu'),
               ),
             ],
           ),

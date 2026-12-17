@@ -29,7 +29,8 @@ class AuthProvider extends ChangeNotifier {
         password: password,
       );
       if (!success) {
-        _errorMessage = 'Email tidak valid atau kata sandi minimal 6 karakter.';
+        _errorMessage =
+            'Email belum terdaftar atau kata sandi salah. Silakan daftar dulu jika belum punya akun.';
       }
       return success;
     } catch (e) {
@@ -55,11 +56,39 @@ class AuthProvider extends ChangeNotifier {
         password: password,
       );
       if (!success) {
-        _errorMessage = 'Pendaftaran gagal. Pastikan email dan sandi valid.';
+        _errorMessage =
+            'Pendaftaran gagal. Email mungkin sudah terdaftar atau format tidak valid.';
       }
       return success;
     } catch (e) {
       _errorMessage = 'Gagal mendaftar: $e';
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> resetPassword({
+    required String email,
+    required String newPassword,
+  }) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final success = await _authService.resetPassword(
+        email: email,
+        newPassword: newPassword,
+      );
+      if (!success) {
+        _errorMessage =
+            'Email tidak ditemukan atau kata sandi baru minimal 6 karakter.';
+      }
+      return success;
+    } catch (e) {
+      _errorMessage = 'Gagal mereset kata sandi: $e';
       return false;
     } finally {
       _isLoading = false;
