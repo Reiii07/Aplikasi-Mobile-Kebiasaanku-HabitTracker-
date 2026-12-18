@@ -22,9 +22,7 @@ class HabitDetailPage extends StatelessWidget {
     if (passedHabit == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Detail Kebiasaan')),
-        body: const Center(
-          child: Text('Data kebiasaan tidak ditemukan.'),
-        ),
+        body: const Center(child: Text('Data kebiasaan tidak ditemukan.')),
       );
     }
 
@@ -114,8 +112,10 @@ class HabitDetailPage extends StatelessWidget {
                   LinearProgressIndicator(
                     value: latestHabit.targetPerWeek == 0
                         ? 0
-                        : (weeklyCount / latestHabit.targetPerWeek)
-                            .clamp(0.0, 1.0),
+                        : (weeklyCount / latestHabit.targetPerWeek).clamp(
+                            0.0,
+                            1.0,
+                          ),
                     minHeight: 8,
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -148,9 +148,8 @@ class HabitDetailPage extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'Riwayat Check-in',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           if (firebaseService.isFirebaseReady)
@@ -169,7 +168,8 @@ class HabitDetailPage extends StatelessWidget {
                   );
                 }
                 final logs =
-                    snapshot.data ?? habitProvider.getLogsForHabit(latestHabit.id);
+                    snapshot.data ??
+                    habitProvider.getLogsForHabit(latestHabit.id);
                 return _LogsList(logs: logs);
               },
             )
@@ -193,9 +193,8 @@ class _DetailMetric extends StatelessWidget {
       children: [
         Text(
           value,
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
         Text(label, style: Theme.of(context).textTheme.labelSmall),
       ],
