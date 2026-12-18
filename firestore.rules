@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Setiap pengguna hanya dapat membaca dan menulis profil, kebiasaan,
+    // serta catatan hariannya sendiri berdasarkan request.auth.uid.
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      match /habits/{habitId} {
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.userId == userId
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.targetPerWeek is int
+          && request.resource.data.targetPerWeek >= 1
+          && request.resource.data.targetPerWeek <= 7;
+      }
+
+      match /habit_logs/{logId} {
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.userId == userId
+          && request.resource.data.habitId is string
+          && request.resource.data.logDate is string
+          && request.resource.data.isCompleted is bool;
+      }
+    }
+  }
+}
