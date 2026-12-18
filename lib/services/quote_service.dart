@@ -1,30 +1,49 @@
 import '../models/quote_model.dart';
+import '../storage/prefs_helper.dart';
+import 'api_service.dart';
 
+/// Mengelola pengambilan kutipan motivasi dari REST API dan cache lokal di SharedPreferences.
 class QuoteService {
-  final List<QuoteModel> _fallbackQuotes = [
-    QuoteModel(
-      id: 1,
-      quote: 'Konsistensi kecil setiap hari mengalahkan usaha besar yang jarang dilakukan.',
-      author: 'KebiasaanKu',
-    ),
-    QuoteModel(
-      id: 2,
-      quote: 'Kamu tidak perlu sempurna hari ini, cukup lebih baik dari kemarin.',
-      author: 'KebiasaanKu',
-    ),
-    QuoteModel(
-      id: 3,
-      quote: 'Kebiasaan yang baik dimulai dari langkah sederhana yang diulang.',
-      author: 'KebiasaanKu',
-    ),
-  ];
+  final ApiService _apiService;
+  final PrefsHelper _prefsHelper;
 
-  int _index = 0;
+  static const QuoteModel defaultFallbackQuote = QuoteModel(
+    id: 0,
+    quote:
+        'Konsistensi kecil setiap hari mengalahkan usaha besar yang jarang dilakukan.',
+    author: 'KebiasaanKu',
+  );
 
+  QuoteService({ApiService? apiService, PrefsHelper? prefsHelper})
+    : _apiService = apiService ?? ApiService(),
+      _prefsHelper = prefsHelper ?? PrefsHelper();
+
+  /// Mengambil kutipan langsung dari REST API dan menyimpannya ke cache lokal.
+  /// Melempar exception jika offline, error, atau timeout agar FutureBuilder
+  /// dapat menampilkan state error/timeout secara eksplisit.
+  Future<QuoteModel> fetchRemoteQuote() async {
+    final quote = await _apiService.getRandomQuote();
+    await _prefsHelper.saveQuote(quote);
+    return quote;
+  }
+
+  /// Mengambil kutipan tersimpan terakhir dari shared_preferences.
+  Future<QuoteModel?> getCachedQuote() async {
+    return _prefsHelper.getCachedQuote();
+  }
+
+  /// Mengambil kutipan dengan fallback otomatis ke cache lokal (untuk state background).
   Future<QuoteModel> fetchDailyQuote() async {
-    await Future.delayed(const Duration(milliseconds: 150));
-    final item = _fallbackQuotes[_index % _fallbackQuotes.length];
-    _index++;
-    return item;
+    try {
+      return await fetchRemoteQuote();
+    } catch (_) {
+      final cached = await _prefsHelper.getCachedQuote();
+      return cached ?? defaultFallbackQuote;
+    }
+  }
+
+  /// Mengirim kutipan favorit ke endpoint REST API (operasi tulis POST).
+  Future<Map<String, dynamic>> sendFavoriteQuote(QuoteModel quote) async {
+    return _apiService.sendFavoriteQuote(quote);
   }
 }
