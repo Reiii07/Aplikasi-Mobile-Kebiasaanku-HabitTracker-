@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
+import '../models/habit_model.dart';
+import '../state/app_settings_provider.dart';
+import '../state/auth_provider.dart';
 import '../state/habit_provider.dart';
 
 class HabitFormPage extends StatefulWidget {
-  const HabitFormPage({super.key});
+  final HabitModel? initialHabit;
+
+  const HabitFormPage({super.key, this.initialHabit});
 
   @override
   State<HabitFormPage> createState() => _HabitFormPageState();
@@ -12,25 +18,65 @@ class HabitFormPage extends StatefulWidget {
 class _HabitFormPageState extends State<HabitFormPage> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
-  final _minutesController = TextEditingController(text: '25');
-  final _noteController = TextEditingController();
+  final _minutesController = TextEditingController(text: '30');
 
   final List<String> _categories = const [
+    'Belajar',
+    'Olahraga',
+    'Tidur Teratur',
     'Aktivitas Harian',
-    'Kardio & Olahraga',
-    'Belajar & Produktivitas',
-    'Fokus & Kesehatan',
   ];
 
-  String _selectedCategory = 'Aktivitas Harian';
+  String _selectedCategory = 'Belajar';
+  int _targetPerWeek = 5;
+  String _reminderTime = '07:00';
+  HabitModel? _editingHabit;
+  bool _initialized = false;
   bool _isSaving = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
+
+    final routeArg = ModalRoute.of(context)?.settings.arguments;
+    final habit = widget.initialHabit ?? (routeArg is HabitModel ? routeArg : null);
+    if (habit != null) {
+      _editingHabit = habit;
+      _titleController.text = habit.title;
+      _minutesController.text = (habit.durationMinutes ?? 30).toString();
+      _selectedCategory = _categories.contains(habit.category)
+          ? habit.category
+          : _categories.last;
+      _targetPerWeek = habit.targetPerWeek.clamp(1, 7);
+      _reminderTime = habit.reminderTime;
+    } else {
+      _reminderTime = context.read<AppSettingsProvider>().defaultReminderTime;
+    }
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _minutesController.dispose();
-    _noteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickReminderTime() async {
+    final parts = _reminderTime.split(':');
+    final initialHour = int.tryParse(parts.first) ?? 7;
+    final initialMinute = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: initialHour, minute: initialMinute),
+    );
+    if (picked == null || !mounted) return;
+
+    final hh = picked.hour.toString().padLeft(2, '0');
+    final mm = picked.minute.toString().padLeft(2, '0');
+    setState(() => _reminderTime = '$hh:$mm');
   }
 
   Future<void> _saveHabit() async {
@@ -38,44 +84,85 @@ class _HabitFormPageState extends State<HabitFormPage> {
 
     setState(() => _isSaving = true);
 
+    final auth = context.read<AuthProvider>();
+    final habitProvider = context.read<HabitProvider>();
     final title = _titleController.text.trim();
-    final minutes = int.tryParse(_minutesController.text.trim()) ?? 25;
-    final note = _noteController.text.trim();
+    final minutes = int.tryParse(_minutesController.text.trim()) ?? 30;
+    final userId = _editingHabit?.userId ?? auth.userId ?? 'local-user';
 
-    try {
-      final dynamic provider = context.read<HabitProvider>();
-      bool called = false;
-      try {
-        await provider.addHabit(
-          title: title,
-          category: _selectedCategory,
-          targetMinutes: minutes,
-          note: note,
-        );
-        called = true;
-      } catch (_) {}
+    final habit = HabitModel(
+      id: _editingHabit?.id ?? 'habit_${DateTime.now().microsecondsSinceEpoch}',
+      userId: userId,
+      title: title,
+      category: _selectedCategory,
+      targetPerWeek: _targetPerWeek,
+      durationMinutes: minutes,
+      reminderTime: _reminderTime,
+      isSynced: false,
+    );
 
-      if (!called) {
-        try {
-          await provider.createHabit(title, _selectedCategory, minutes);
-        } catch (_) {}
-      }
-    } catch (_) {}
+    await habitProvider.addOrUpdateHabit(habit);
 
     if (!mounted) return;
     setState(() => _isSaving = false);
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Kebiasaan "$title" ($minutes mnt) disimpan!')),
+      SnackBar(
+        content: Text(
+          _editingHabit == null
+              ? 'Kebiasaan "$title" berhasil ditambahkan!'
+              : 'Kebiasaan "$title" diperbarui!',
+        ),
+      ),
     );
+    Navigator.pop(context, habit);
+  }
+
+  Future<void> _deleteHabit() async {
+    final editing = _editingHabit;
+    if (editing == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus Kebiasaan?'),
+        content: Text(
+          'Kebiasaan "${editing.title}" beserta riwayatnya akan dihapus.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !mounted) return;
+    await context.read<HabitProvider>().deleteHabit(editing.id);
+    if (!mounted) return;
     Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final isEditMode = _editingHabit != null;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Form Kebiasaan'),
+        title: Text(isEditMode ? 'Edit Kebiasaan' : 'Kebiasaan Baru'),
+        actions: [
+          if (isEditMode)
+            IconButton(
+              onPressed: _isSaving ? null : _deleteHabit,
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Hapus Kebiasaan',
+            ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -88,7 +175,7 @@ class _HabitFormPageState extends State<HabitFormPage> {
                 controller: _titleController,
                 decoration: const InputDecoration(
                   labelText: 'Nama Kebiasaan',
-                  hintText: 'Contoh: Lari Sore, Ngoding Flutter, Minum Air',
+                  hintText: 'Contoh: Belajar Flutter, Jogging, Tidur 22:30',
                   border: OutlineInputBorder(),
                   prefixIcon: Icon(Icons.flag_outlined),
                 ),
@@ -109,10 +196,7 @@ class _HabitFormPageState extends State<HabitFormPage> {
                 ),
                 items: _categories
                     .map(
-                      (cat) => DropdownMenuItem(
-                        value: cat,
-                        child: Text(cat),
-                      ),
+                      (cat) => DropdownMenuItem(value: cat, child: Text(cat)),
                     )
                     .toList(),
                 onChanged: (val) {
@@ -120,6 +204,46 @@ class _HabitFormPageState extends State<HabitFormPage> {
                     setState(() => _selectedCategory = val);
                   }
                 },
+              ),
+              const SizedBox(height: 14),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Target Per Minggu',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '$_targetPerWeek hari / minggu',
+                            style: const TextStyle(
+                              color: Color(0xFFFC4C02),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: _targetPerWeek.toDouble(),
+                        min: 1,
+                        max: 7,
+                        divisions: 6,
+                        label: '$_targetPerWeek hari',
+                        onChanged: (val) {
+                          setState(() => _targetPerWeek = val.round());
+                        },
+                      ),
+                    ],
+                  ),
+                ),
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -139,14 +263,18 @@ class _HabitFormPageState extends State<HabitFormPage> {
                 },
               ),
               const SizedBox(height: 14),
-              TextFormField(
-                controller: _noteController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Catatan Awal / Target (Opsional)',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.notes_outlined),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
                 ),
+                leading: const Icon(Icons.alarm),
+                title: const Text('Jam Pengingat'),
+                subtitle: Text('Pengingat harian pada pukul $_reminderTime'),
+                trailing: const Icon(Icons.edit_calendar_outlined),
+                onTap: _pickReminderTime,
               ),
               const SizedBox(height: 24),
               FilledButton.icon(
@@ -158,7 +286,9 @@ class _HabitFormPageState extends State<HabitFormPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.save_outlined),
-                label: const Text('Simpan Kebiasaan'),
+                label: Text(
+                  isEditMode ? 'Perbarui Kebiasaan' : 'Simpan Kebiasaan',
+                ),
               ),
             ],
           ),

@@ -1,19 +1,40 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuthException;
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 
+/// Provider autentikasi yang membungkus AuthService dan memantau perubahan sesi aktif.
 class AuthProvider extends ChangeNotifier {
   final AuthService _authService;
+  StreamSubscription<AuthUser?>? _authSub;
 
   AuthProvider({AuthService? authService})
-      : _authService = authService ?? AuthService();
+    : _authService = authService ?? AuthService() {
+    _authSub = _authService.authStateChanges.listen((_) {
+      notifyListeners();
+    });
+  }
 
   bool _isLoading = false;
+  bool _isInitialized = false;
   String? _errorMessage;
 
   bool get isLoading => _isLoading;
+  bool get isInitialized => _isInitialized;
   bool get isLoggedIn => _authService.isLoggedIn;
+  bool get isFirebaseBacked => _authService.isFirebaseReady;
+  String? get userId => _authService.activeUserId;
   String? get userEmail => _authService.activeEmail;
   String? get errorMessage => _errorMessage;
+  Stream<AuthUser?> get authStateChanges => _authService.authStateChanges;
+
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+    await _authService.restoreSession();
+    _isInitialized = true;
+    notifyListeners();
+  }
 
   Future<bool> login({
     required String email,
@@ -34,7 +55,7 @@ class AuthProvider extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      _errorMessage = 'Gagal masuk: $e';
+      _errorMessage = 'Gagal masuk: ${_friendlyError(e)}';
       return false;
     } finally {
       _isLoading = false;
@@ -61,7 +82,7 @@ class AuthProvider extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      _errorMessage = 'Gagal mendaftar: $e';
+      _errorMessage = 'Gagal mendaftar: ${_friendlyError(e)}';
       return false;
     } finally {
       _isLoading = false;
@@ -88,7 +109,7 @@ class AuthProvider extends ChangeNotifier {
       }
       return success;
     } catch (e) {
-      _errorMessage = 'Gagal mereset kata sandi: $e';
+      _errorMessage = 'Gagal mereset kata sandi: ${_friendlyError(e)}';
       return false;
     } finally {
       _isLoading = false;
@@ -112,5 +133,34 @@ class AuthProvider extends ChangeNotifier {
   void clearError() {
     _errorMessage = null;
     notifyListeners();
+  }
+
+  String _friendlyError(Object e) {
+    if (e is FirebaseAuthException) {
+      switch (e.code) {
+        case 'invalid-email':
+          return 'Format email tidak valid.';
+        case 'user-not-found':
+        case 'wrong-password':
+        case 'invalid-credential':
+          return 'Email atau kata sandi salah.';
+        case 'email-already-in-use':
+          return 'Email sudah terdaftar. Silakan masuk.';
+        case 'weak-password':
+          return 'Kata sandi terlalu lemah (minimal 6 karakter).';
+        case 'network-request-failed':
+          return 'Tidak ada koneksi internet.';
+        default:
+          return e.message ?? e.code;
+      }
+    }
+    final text = e.toString();
+    return text.replaceFirst('Exception: ', '');
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 }
