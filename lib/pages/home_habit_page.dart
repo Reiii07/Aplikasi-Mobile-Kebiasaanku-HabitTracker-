@@ -1,13 +1,13 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/habit_model.dart';
 import '../models/quote_model.dart';
 import '../state/auth_provider.dart';
 import '../state/habit_provider.dart';
-import '../widget/strava_habit_card.dart';
 
 class HomeHabitPage extends StatefulWidget {
   const HomeHabitPage({super.key});
@@ -19,10 +19,13 @@ class HomeHabitPage extends StatefulWidget {
 class _HomeHabitPageState extends State<HomeHabitPage> {
   late Future<QuoteModel> _quoteFuture;
   bool _isPostingFavorite = false;
+  String? _displayName;
 
   @override
   void initState() {
     super.initState();
+    _loadDisplayName();
+
     final habitProvider = context.read<HabitProvider>();
     _quoteFuture = habitProvider.fetchRemoteQuote();
 
@@ -36,6 +39,15 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
         habitProvider.loadInitialData(userId: currentUid);
       });
     }
+  }
+
+  Future<void> _loadDisplayName() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('display_name')?.trim();
+    if (!mounted) return;
+    setState(() {
+      _displayName = (saved != null && saved.isNotEmpty) ? saved : null;
+    });
   }
 
   void _reloadQuote() {
@@ -78,96 +90,14 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
     }
   }
 
-  Future<void> _handleCheckIn(HabitModel habit, bool currentlyDone) async {
-    final provider = context.read<HabitProvider>();
-    if (currentlyDone) {
-      final shouldUncheck = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text('Batalkan Check-in "${habit.title}"?'),
-          content: const Text(
-            'Status selesai untuk hari ini akan dibatalkan.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Tutup'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Batalkan'),
-            ),
-          ],
-        ),
-      );
-      if (shouldUncheck == true && mounted) {
-        await provider.toggleHabitCompletion(habit, isCompleted: false);
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Check-in "${habit.title}" dibatalkan.')),
-        );
-      }
-      return;
-    }
-
-    final existingNote = provider.todayLogs[habit.id]?.quickNote ?? '';
-    final noteController = TextEditingController(text: existingNote);
-    final resultNote = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('Check-in: ${habit.title}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Target: ${habit.targetPerWeek}x/minggu • ${habit.durationMinutes ?? 20} menit',
-                style: Theme.of(dialogContext).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: noteController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Catatan singkat sesi (opsional)',
-                  hintText: 'Contoh: Selesai tepat waktu, fokus terjaga...',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Batal'),
-            ),
-            FilledButton.icon(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(noteController.text.trim()),
-              icon: const Icon(Icons.bolt),
-              label: const Text('Simpan Check-in'),
-            ),
-          ],
-        );
-      },
-    );
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      noteController.dispose();
-    });
-
-    if (resultNote == null || !mounted) return;
-
-    await provider.toggleHabitCompletion(
+  Future<void> _markHabitDone(HabitModel habit) async {
+    await context.read<HabitProvider>().toggleHabitCompletion(
       habit,
       isCompleted: true,
-      quickNote: resultNote,
     );
-
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Check-in "${habit.title}" tercatat!')),
+      SnackBar(content: Text('"${habit.title}" ditandai selesai!')),
     );
   }
 
@@ -175,16 +105,15 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
   Widget build(BuildContext context) {
     const stravaOrange = Color(0xFFFC4C02);
     final auth = context.watch<AuthProvider>();
+    final greetingName =
+        _displayName ?? auth.userEmail ?? 'Mahasiswa Hebat';
 
     return Scaffold(
       appBar: AppBar(
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'KebiasaanKu Feed',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
+            Text('KebiasaanKu', style: TextStyle(fontWeight: FontWeight.bold)),
             Text(
               'Pelacakan Harian & Konsistensi',
               style: TextStyle(fontSize: 12),
@@ -203,9 +132,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                     : () async {
                         final msg = await habitProvider.syncNow();
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text(msg)));
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(msg)));
                       },
                 icon: Badge(
                   isLabelVisible: habitProvider.pendingSyncCount > 0,
@@ -224,9 +152,12 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
         ],
       ),
       drawer: _AppDrawer(
-        userEmail: auth.userEmail ?? 'Atlet Kebiasaan',
+        userEmail: _displayName ?? auth.userEmail ?? 'Atlet Kebiasaan',
         onLogout: () async {
           Navigator.pop(context);
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove('display_name');
+          if (!context.mounted) return;
           await context.read<AuthProvider>().logout();
           if (!context.mounted) return;
           Navigator.pushNamedAndRemoveUntil(
@@ -245,6 +176,7 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
 
           return RefreshIndicator(
             onRefresh: () async {
+              await _loadDisplayName();
               _reloadQuote();
               await habitProvider.syncNow();
             },
@@ -265,7 +197,7 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Halo, ${auth.userEmail ?? 'Mahasiswa Hebat'}',
+                        'Halo, $greetingName',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -318,9 +250,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                 if (habitProvider.pendingSyncCount > 0) ...[
                   const SizedBox(height: 10),
                   Card(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.secondaryContainer.withValues(alpha: 0.6),
+                    color: Theme.of(context).colorScheme.secondaryContainer
+                        .withValues(alpha: 0.6),
                     child: ListTile(
                       dense: true,
                       leading: const Icon(Icons.cloud_upload_outlined),
@@ -333,9 +264,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                             : () async {
                                 final msg = await habitProvider.syncNow();
                                 if (!context.mounted) return;
-                                ScaffoldMessenger.of(
-                                  context,
-                                ).showSnackBar(SnackBar(content: Text(msg)));
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(SnackBar(content: Text(msg)));
                               },
                         child: const Text('Sinkronkan'),
                       ),
@@ -348,9 +278,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                   children: [
                     Text(
                       'Kebiasaan Hari Ini',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     TextButton.icon(
                       onPressed: () => Navigator.pushNamed(context, '/stats'),
@@ -397,29 +326,131 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                   ...habits.map((habit) {
                     final todayLog = habitProvider.todayLogs[habit.id];
                     final isDone = todayLog?.isCompleted == true;
-                    return StravaHabitCard(
-                      title: habit.title,
-                      category: habit.category,
-                      targetPerWeek: habit.targetPerWeek,
-                      weeklyCompletedCount: habitProvider.getHabitWeeklyCount(
-                        habit.id,
+                    final weeklyCount = habitProvider.getHabitWeeklyCount(
+                      habit.id,
+                    );
+                    final streak = habitProvider.getHabitStreak(habit.id);
+                    final isSynced =
+                        habit.isSynced && (todayLog?.isSynced ?? true);
+
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
-                      targetMinutes: habit.durationMinutes ?? 20,
-                      reminderTime: habit.reminderTime,
-                      streakDays: habitProvider.getHabitStreak(habit.id),
-                      isCompletedToday: isDone,
-                      isSynced: habit.isSynced && (todayLog?.isSynced ?? true),
-                      lastNote: todayLog?.quickNote,
-                      onCheckIn: () => _handleCheckIn(habit, isDone),
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        '/habit-detail',
-                        arguments: habit,
-                      ),
-                      onEdit: () => Navigator.pushNamed(
-                        context,
-                        '/habit-form',
-                        arguments: habit,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          '/habit-detail',
+                          arguments: habit,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      habit.title,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    isSynced
+                                        ? Icons.cloud_done_outlined
+                                        : Icons.cloud_off,
+                                    size: 18,
+                                    color: isSynced
+                                        ? Colors.green
+                                        : Colors.grey,
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Edit Kebiasaan',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.edit_outlined),
+                                    onPressed: () => Navigator.pushNamed(
+                                      context,
+                                      '/habit-form',
+                                      arguments: habit,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '${habit.category} • Pengingat ${habit.reminderTime}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if ((todayLog?.quickNote ?? '').isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Catatan: ${todayLog!.quickNote}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(fontStyle: FontStyle.italic),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 12,
+                                      runSpacing: 4,
+                                      children: [
+                                        Text(
+                                          'Mingguan $weeklyCount/${habit.targetPerWeek}x',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium,
+                                        ),
+                                        Text(
+                                          '${habit.durationMinutes ?? 20} mnt',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium,
+                                        ),
+                                        Text(
+                                          '$streak hr',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: stravaOrange,
+                                      foregroundColor: Colors.white,
+                                      disabledBackgroundColor: Colors.grey,
+                                      disabledForegroundColor: Colors.white,
+                                    ),
+                                    onPressed: isDone
+                                        ? null
+                                        : () => _markHabitDone(habit),
+                                    icon: Icon(
+                                      isDone
+                                          ? Icons.check_circle
+                                          : Icons.add_task,
+                                    ),
+                                    label: Text(
+                                      isDone ? 'Selesai' : 'Check-in',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     );
                   }),
@@ -436,33 +467,6 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
         icon: const Icon(Icons.add),
         label: const Text('Kebiasaan Baru'),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: 0,
-        onDestinationSelected: (index) {
-          if (index == 1) {
-            Navigator.pushNamed(context, '/stats');
-          } else if (index == 2) {
-            Navigator.pushNamed(context, '/settings');
-          }
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.dynamic_feed_outlined),
-            selectedIcon: Icon(Icons.dynamic_feed),
-            label: 'Feed',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.show_chart_outlined),
-            selectedIcon: Icon(Icons.show_chart),
-            label: 'Statistik',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Pengaturan',
-          ),
-        ],
-      ),
     );
   }
 }
@@ -474,6 +478,49 @@ class _MotivationalQuoteCard extends StatelessWidget {
   final Future<void> Function(QuoteModel quote) onSendFavorite;
   final Future<QuoteModel?> Function() loadCachedQuote;
 
+  static const List<(String quote, String author)> _idQuotes = [
+    (
+      'Perbaikan kecil setiap hari menumpuk menjadi hasil yang besar.',
+      'KebiasaanKu',
+    ),
+    (
+      'Konsistensi lebih penting daripada kesempurnaan.',
+      'KebiasaanKu',
+    ),
+    (
+      'Mulailah dari langkah kecil hari ini; besok akan berterima kasih.',
+      'KebiasaanKu',
+    ),
+    (
+      'Disiplin adalah jembatan antara tujuan dan pencapaian.',
+      'Jim Rohn',
+    ),
+    (
+      'Kita adalah apa yang kita lakukan berulang kali.',
+      'Aristoteles',
+    ),
+    (
+      'Fokus pada proses hari ini, hasilnya akan mengikuti.',
+      'KebiasaanKu',
+    ),
+  ];
+
+  static const Map<String, String> _authorTranslations = {
+    'unknown': 'Tidak diketahui',
+    'anonymous': 'Anonim',
+    'albert einstein': 'Albert Einstein',
+    'aristotle': 'Aristoteles',
+    'confucius': 'Konfusius',
+    'seneca': 'Seneca',
+    'marcus aurelius': 'Marcus Aurelius',
+    'walt disney': 'Walt Disney',
+    'mahatma gandhi': 'Mahatma Gandhi',
+    'nelson mandela': 'Nelson Mandela',
+    'steve jobs': 'Steve Jobs',
+    'lao tzu': 'Lao Tzu',
+    'jim rohn': 'Jim Rohn',
+  };
+
   const _MotivationalQuoteCard({
     required this.quoteFuture,
     required this.isPostingFavorite,
@@ -481,6 +528,50 @@ class _MotivationalQuoteCard extends StatelessWidget {
     required this.onSendFavorite,
     required this.loadCachedQuote,
   });
+
+  (String quote, String author) _resolveIndonesianQuote(QuoteModel? raw) {
+    final fallbackAuthor = _translateAuthor(raw?.author ?? '');
+    final cleaned = (raw?.quote ?? '').trim();
+    if (cleaned.isEmpty) {
+      return _idQuotes.first;
+    }
+
+    final lower = cleaned.toLowerCase();
+    const idMarkers = [
+      'yang ',
+      'dan ',
+      'untuk ',
+      'hari ',
+      'lebih ',
+      'bukan ',
+      'tidak ',
+      'harus ',
+      'mulai ',
+      'konsistensi',
+      'kebiasaan',
+      'disiplin',
+      'masa depan',
+    ];
+    if (idMarkers.any((m) => lower.contains(m))) {
+      return (cleaned, fallbackAuthor);
+    }
+
+    final hash = cleaned.codeUnits.fold<int>(
+      0,
+      (acc, c) => (acc + c) & 0x7fffffff,
+    );
+    final picked = _idQuotes[hash % _idQuotes.length];
+    final author = (raw?.author ?? '').trim().isEmpty
+        ? picked.$2
+        : fallbackAuthor;
+    return (picked.$1, author);
+  }
+
+  String _translateAuthor(String author) {
+    final trimmed = author.trim();
+    if (trimmed.isEmpty) return 'KebiasaanKu';
+    return _authorTranslations[trimmed.toLowerCase()] ?? trimmed;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -492,7 +583,6 @@ class _MotivationalQuoteCard extends StatelessWidget {
         child: FutureBuilder<QuoteModel>(
           future: quoteFuture,
           builder: (context, snapshot) {
-            // 1. Kondisi Loading
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Row(
                 children: [
@@ -502,20 +592,18 @@ class _MotivationalQuoteCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                   SizedBox(width: 12),
-                  Expanded(
-                    child: Text('Memuat kutipan motivasi harian...'),
-                  ),
+                  Expanded(child: Text('Memuat kutipan motivasi harian...')),
                 ],
               );
             }
 
-            // 2. Kondisi Error atau Timeout (tampilkan pesan + fallback cache SharedPreferences)
             if (snapshot.hasError) {
               final isTimeout = snapshot.error is TimeoutException;
               return FutureBuilder<QuoteModel?>(
                 future: loadCachedQuote(),
                 builder: (context, cacheSnap) {
                   final cached = cacheSnap.data;
+                  final resolved = _resolveIndonesianQuote(cached);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -530,8 +618,8 @@ class _MotivationalQuoteCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               isTimeout
-                                  ? 'Koneksi API kutipan timeout. Menampilkan kutipan tersimpan.'
-                                  : 'Gagal mengambil kutipan terbaru (offline).',
+                                  ? 'Koneksi API kutipan habis waktu. Menampilkan kutipan tersimpan.'
+                                  : 'Gagal mengambil kutipan terbaru (mode luring).',
                               style: theme.textTheme.labelMedium?.copyWith(
                                 color: theme.colorScheme.error,
                               ),
@@ -544,27 +632,24 @@ class _MotivationalQuoteCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (cached != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          '"${cached.quote}"',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontStyle: FontStyle.italic,
-                          ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '"${resolved.$1}"',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontStyle: FontStyle.italic,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '— ${cached.author} (Cache Lokal)',
-                          style: theme.textTheme.labelSmall,
-                        ),
-                      ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '— ${resolved.$2} (Simpanan Lokal)',
+                        style: theme.textTheme.labelSmall,
+                      ),
                     ],
                   );
                 },
               );
             }
 
-            // 3. Kondisi Kosong
             final quote = snapshot.data;
             if (quote == null || quote.quote.trim().isEmpty) {
               return Row(
@@ -581,16 +666,21 @@ class _MotivationalQuoteCard extends StatelessWidget {
               );
             }
 
-            // 4. Kondisi Sukses
+            final resolved = _resolveIndonesianQuote(quote);
+            final quoteId = resolved.$1;
+            final authorId = resolved.$2;
+            final translatedQuote = QuoteModel(
+              id: quote.id,
+              quote: quoteId,
+              author: authorId,
+            );
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(
-                      Icons.format_quote,
-                      color: Color(0xFFFC4C02),
-                    ),
+                    const Icon(Icons.format_quote, color: Color(0xFFFC4C02)),
                     const SizedBox(width: 6),
                     Text(
                       'Kutipan Motivasi Hari Ini',
@@ -607,7 +697,7 @@ class _MotivationalQuoteCard extends StatelessWidget {
                   ],
                 ),
                 Text(
-                  '"${quote.quote}"',
+                  '"$quoteId"',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontStyle: FontStyle.italic,
                   ),
@@ -618,7 +708,7 @@ class _MotivationalQuoteCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '— ${quote.author}',
+                        '— $authorId',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.labelMedium?.copyWith(
@@ -629,7 +719,7 @@ class _MotivationalQuoteCard extends StatelessWidget {
                     TextButton.icon(
                       onPressed: isPostingFavorite
                           ? null
-                          : () => onSendFavorite(quote),
+                          : () => onSendFavorite(translatedQuote),
                       icon: isPostingFavorite
                           ? const SizedBox(
                               width: 14,
@@ -654,10 +744,7 @@ class _AppDrawer extends StatelessWidget {
   final String userEmail;
   final VoidCallback onLogout;
 
-  const _AppDrawer({
-    required this.userEmail,
-    required this.onLogout,
-  });
+  const _AppDrawer({required this.userEmail, required this.onLogout});
 
   @override
   Widget build(BuildContext context) {
@@ -680,7 +767,7 @@ class _AppDrawer extends StatelessWidget {
           ),
           ListTile(
             leading: const Icon(Icons.dynamic_feed_outlined),
-            title: const Text('Feed Kebiasaan'),
+            title: const Text('KebiasaanKu'),
             onTap: () => Navigator.pop(context),
           ),
           ListTile(
@@ -723,10 +810,7 @@ class _SummaryStatBox extends StatelessWidget {
   final String label;
   final String value;
 
-  const _SummaryStatBox({
-    required this.label,
-    required this.value,
-  });
+  const _SummaryStatBox({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
