@@ -1,13 +1,17 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../main.dart';
 import '../models/habit_model.dart';
 import '../models/quote_model.dart';
+import '../services/firebase_service.dart';
+import '../state/app_settings_provider.dart';
 import '../state/auth_provider.dart';
 import '../state/habit_provider.dart';
+import '../storage/prefs_helper.dart';
 
 class HomeHabitPage extends StatefulWidget {
   const HomeHabitPage({super.key});
@@ -39,15 +43,63 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
         habitProvider.loadInitialData(userId: currentUid);
       });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _initFcmIfReady(currentUid);
+    });
+  }
+
+  Future<void> _initFcmIfReady(String userId) async {
+    final firebaseService = FirebaseService();
+    if (!firebaseService.isFirebaseReady) return;
+    final settingsProvider = context.read<AppSettingsProvider>();
+    final token = await firebaseService.initializeMessaging(
+      prefsHelper: PrefsHelper(),
+      userId: userId,
+      onForegroundMessage: (message) {
+        final title = message.notification?.title ?? 'Pengingat KebiasaanKu';
+        final body =
+            message.notification?.body ?? 'Waktunya cek kebiasaan harianmu!';
+        rootScaffoldMessengerKey.currentState?.showSnackBar(
+          SnackBar(content: Text('$title — $body')),
+        );
+      },
+      onOpenedFromNotification: (message) {
+        final title = message.notification?.title ?? 'Pengingat KebiasaanKu';
+        final body = message.notification?.body ?? 'Notifikasi dibuka.';
+        rootScaffoldMessengerKey.currentState?.showSnackBar(
+          SnackBar(content: Text('$title — $body')),
+        );
+      },
+    );
+    if (mounted && token != null) {
+      settingsProvider.setFcmToken(token);
+    }
   }
 
   Future<void> _loadDisplayName() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString('display_name')?.trim();
     if (!mounted) return;
-    setState(() {
-      _displayName = (saved != null && saved.isNotEmpty) ? saved : null;
-    });
+    if (saved != null && saved.isNotEmpty) {
+      setState(() => _displayName = saved);
+      return;
+    }
+    final auth = context.read<AuthProvider>();
+    final authName = auth.displayName?.trim();
+    if (authName != null && authName.isNotEmpty) {
+      await prefs.setString('display_name', authName);
+      if (mounted) setState(() => _displayName = authName);
+      return;
+    }
+    final uid = auth.userId;
+    if (uid != null && uid.isNotEmpty) {
+      final remoteName = await FirebaseService().fetchUserDisplayName(uid);
+      if (remoteName != null && remoteName.isNotEmpty) {
+        await prefs.setString('display_name', remoteName);
+        if (mounted) setState(() => _displayName = remoteName);
+      }
+    }
   }
 
   void _reloadQuote() {
@@ -101,24 +153,60 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
     );
   }
 
+  Color _categoryColor(String category) {
+    switch (category.toLowerCase()) {
+      case 'belajar':
+        return const Color(0xFF2563EB);
+      case 'olahraga':
+        return const Color(0xFFFC4C02);
+      case 'tidur teratur':
+        return const Color(0xFF6D28D9);
+      default:
+        return const Color(0xFF0F766E);
+    }
+  }
+
+  String _todayFormatted() {
+    final now = DateTime.now();
+    const days = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${days[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    const stravaOrange = Color(0xFFFC4C02);
+    const brandOrange = Color(0xFFFC4C02);
     final auth = context.watch<AuthProvider>();
+    final theme = Theme.of(context);
     final greetingName =
-        _displayName ?? auth.userEmail ?? 'Mahasiswa Hebat';
+        _displayName ?? auth.displayName ?? auth.userEmail ?? 'Mahasiswa Hebat';
 
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('KebiasaanKu', style: TextStyle(fontWeight: FontWeight.bold)),
-            Text(
-              'Pelacakan Harian & Konsistensi',
-              style: TextStyle(fontSize: 12),
-            ),
-          ],
+        title: const Text(
+          'KebiasaanKu',
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
           Consumer<HabitProvider>(
@@ -152,7 +240,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
         ],
       ),
       drawer: _AppDrawer(
-        userEmail: _displayName ?? auth.userEmail ?? 'Atlet Kebiasaan',
+        userName: greetingName,
+        userEmail: auth.userEmail ?? 'Mode Lokal',
         onLogout: () async {
           Navigator.pop(context);
           final prefs = await SharedPreferences.getInstance();
@@ -173,6 +262,7 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
           final completedCount = habitProvider.completedTodayCount;
           final totalMinutes = habitProvider.completedMinutesToday;
           final overallStreak = habitProvider.currentStreak;
+          final completionRatio = habitProvider.completionRatioToday;
 
           return RefreshIndicator(
             onRefresh: () async {
@@ -181,65 +271,101 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
               await habitProvider.syncNow();
             },
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFC4C02), Color(0xFFFF7A3D)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Halo, $greetingName',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                // Ringkasan Harian yang bersih & fokus pada angka
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _todayFormatted(),
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color: brandOrange,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Halo, $greetingName',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              '${(completionRatio * 100).round()}%',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: brandOrange,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Bangun kebiasaan belajar, olahraga, dan tidur teratur.',
-                        style: TextStyle(color: Colors.white70, fontSize: 13),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _SummaryStatBox(
-                              label: 'Selesai Hari Ini',
-                              value: '$completedCount/${habits.length}',
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: completionRatio,
+                            minHeight: 7,
+                            backgroundColor:
+                                brandOrange.withValues(alpha: 0.12),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              brandOrange,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _SummaryStatBox(
-                              label: 'Durasi Tercapai',
-                              value: '$totalMinutes mnt',
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _SummaryMetric(
+                                label: 'Selesai Hari Ini',
+                                value: '$completedCount/${habits.length}',
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _SummaryStatBox(
-                              label: 'Streak Aktif',
-                              value: '$overallStreak hr',
+                            Container(
+                              width: 1,
+                              height: 28,
+                              color: theme.colorScheme.outlineVariant,
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                            Expanded(
+                              child: _SummaryMetric(
+                                label: 'Total Durasi',
+                                value: '$totalMinutes mnt',
+                              ),
+                            ),
+                            Container(
+                              width: 1,
+                              height: 28,
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                            Expanded(
+                              child: _SummaryMetric(
+                                label: 'Streak Aktif',
+                                value: '$overallStreak hari',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 _MotivationalQuoteCard(
                   quoteFuture: _quoteFuture,
                   isPostingFavorite: _isPostingFavorite,
@@ -250,13 +376,15 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                 if (habitProvider.pendingSyncCount > 0) ...[
                   const SizedBox(height: 10),
                   Card(
-                    color: Theme.of(context).colorScheme.secondaryContainer
-                        .withValues(alpha: 0.6),
                     child: ListTile(
                       dense: true,
-                      leading: const Icon(Icons.cloud_upload_outlined),
+                      leading: const Icon(
+                        Icons.cloud_upload_outlined,
+                        color: brandOrange,
+                      ),
                       title: Text(
-                        '${habitProvider.pendingSyncCount} perubahan tersimpan lokal (offline-first)',
+                        '${habitProvider.pendingSyncCount} perubahan menunggu sinkronisasi',
+                        style: const TextStyle(fontSize: 13),
                       ),
                       trailing: TextButton(
                         onPressed: habitProvider.isSyncing
@@ -272,18 +400,19 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                     ),
                   ),
                 ],
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
                       'Kebiasaan Hari Ini',
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     TextButton.icon(
                       onPressed: () => Navigator.pushNamed(context, '/stats'),
-                      icon: const Icon(Icons.timeline, size: 18),
+                      icon: const Icon(Icons.bar_chart_rounded, size: 18),
                       label: const Text('Statistik'),
                     ),
                   ],
@@ -300,19 +429,28 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                       padding: const EdgeInsets.all(24),
                       child: Column(
                         children: [
-                          const Icon(Icons.track_changes_outlined, size: 44),
+                          Icon(
+                            Icons.track_changes_outlined,
+                            size: 40,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                           const SizedBox(height: 10),
                           const Text(
                             'Belum ada kebiasaan terdaftar.',
                             style: TextStyle(fontWeight: FontWeight.w600),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Tambahkan kebiasaan pertamamu seperti belajar, olahraga, atau tidur teratur.',
+                          Text(
+                            'Tambahkan kebiasaan seperti belajar, olahraga, atau tidur teratur.',
                             textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall,
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                           FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: brandOrange,
+                              foregroundColor: Colors.white,
+                            ),
                             onPressed: () =>
                                 Navigator.pushNamed(context, '/habit-form'),
                             icon: const Icon(Icons.add),
@@ -332,12 +470,13 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                     final streak = habitProvider.getHabitStreak(habit.id);
                     final isSynced =
                         habit.isSynced && (todayLog?.isSynced ?? true);
+                    final accent = _categoryColor(habit.category);
+                    final weeklyProgress = habit.targetPerWeek == 0
+                        ? 0.0
+                        : (weeklyCount / habit.targetPerWeek).clamp(0.0, 1.0);
 
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
                         onTap: () => Navigator.pushNamed(
@@ -352,30 +491,58 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                             children: [
                               Row(
                                 children: [
+                                  Container(
+                                    width: 4,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: isDone ? Colors.green : accent,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
                                   Expanded(
-                                    child: Text(
-                                      habit.title,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                          ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          habit.title,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                decoration: isDone
+                                                    ? TextDecoration.lineThrough
+                                                    : null,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${habit.category} • ${habit.reminderTime}',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   Icon(
                                     isSynced
                                         ? Icons.cloud_done_outlined
                                         : Icons.cloud_off,
-                                    size: 18,
+                                    size: 17,
                                     color: isSynced
                                         ? Colors.green
-                                        : Colors.grey,
+                                        : theme.colorScheme.outline,
                                   ),
                                   IconButton(
                                     tooltip: 'Edit Kebiasaan',
                                     visualDensity: VisualDensity.compact,
-                                    icon: const Icon(Icons.edit_outlined),
+                                    icon: const Icon(
+                                      Icons.edit_outlined,
+                                      size: 20,
+                                    ),
                                     onPressed: () => Navigator.pushNamed(
                                       context,
                                       '/habit-form',
@@ -384,66 +551,72 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                                   ),
                                 ],
                               ),
-                              Text(
-                                '${habit.category} • Pengingat ${habit.reminderTime}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
                               if ((todayLog?.quickNote ?? '').isNotEmpty) ...[
-                                const SizedBox(height: 6),
+                                const SizedBox(height: 8),
                                 Text(
                                   'Catatan: ${todayLog!.quickNote}',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(fontStyle: FontStyle.italic),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontStyle: FontStyle.italic,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ],
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 10),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: weeklyProgress,
+                                  minHeight: 5,
+                                  backgroundColor:
+                                      accent.withValues(alpha: 0.12),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    isDone ? Colors.green : accent,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
                               Row(
                                 children: [
                                   Expanded(
-                                    child: Wrap(
-                                      spacing: 12,
-                                      runSpacing: 4,
-                                      children: [
-                                        Text(
-                                          'Mingguan $weeklyCount/${habit.targetPerWeek}x',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium,
-                                        ),
-                                        Text(
-                                          '${habit.durationMinutes ?? 20} mnt',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium,
-                                        ),
-                                        Text(
-                                          '$streak hr',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium,
-                                        ),
-                                      ],
+                                    child: Text(
+                                      '$weeklyCount/${habit.targetPerWeek}x minggu  •  ${habit.durationMinutes ?? 20} mnt  •  Streak $streak hr',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
                                     ),
                                   ),
-                                  FilledButton.icon(
+                                  const SizedBox(width: 8),
+                                  FilledButton(
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: stravaOrange,
+                                      backgroundColor: brandOrange,
                                       foregroundColor: Colors.white,
-                                      disabledBackgroundColor: Colors.grey,
+                                      disabledBackgroundColor: Colors.green,
                                       disabledForegroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      minimumSize: const Size(0, 36),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
                                     ),
                                     onPressed: isDone
                                         ? null
                                         : () => _markHabitDone(habit),
-                                    icon: Icon(
-                                      isDone
-                                          ? Icons.check_circle
-                                          : Icons.add_task,
-                                    ),
-                                    label: Text(
+                                    child: Text(
                                       isDone ? 'Selesai' : 'Check-in',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -454,19 +627,51 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                       ),
                     );
                   }),
-                const SizedBox(height: 80),
               ],
             ),
           );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: stravaOrange,
+        backgroundColor: brandOrange,
         foregroundColor: Colors.white,
         onPressed: () => Navigator.pushNamed(context, '/habit-form'),
         icon: const Icon(Icons.add),
         label: const Text('Kebiasaan Baru'),
       ),
+    );
+  }
+}
+
+class _SummaryMetric extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _SummaryMetric({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -576,8 +781,9 @@ class _MotivationalQuoteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const brandOrange = Color(0xFFFC4C02);
+
     return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: FutureBuilder<QuoteModel>(
@@ -587,8 +793,8 @@ class _MotivationalQuoteCard extends StatelessWidget {
               return const Row(
                 children: [
                   SizedBox(
-                    width: 20,
-                    height: 20,
+                    width: 18,
+                    height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                   SizedBox(width: 12),
@@ -611,7 +817,7 @@ class _MotivationalQuoteCard extends StatelessWidget {
                         children: [
                           Icon(
                             isTimeout ? Icons.timer_off : Icons.wifi_off,
-                            size: 18,
+                            size: 17,
                             color: theme.colorScheme.error,
                           ),
                           const SizedBox(width: 8),
@@ -675,63 +881,83 @@ class _MotivationalQuoteCard extends StatelessWidget {
               author: authorId,
             );
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.format_quote, color: Color(0xFFFC4C02)),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Kutipan Motivasi Hari Ini',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    width: 3,
+                    decoration: BoxDecoration(
+                      color: brandOrange,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    const Spacer(),
-                    IconButton(
-                      onPressed: onRefresh,
-                      icon: const Icon(Icons.refresh, size: 18),
-                      tooltip: 'Kutipan Baru (GET)',
-                    ),
-                  ],
-                ),
-                Text(
-                  '"$quoteId"',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontStyle: FontStyle.italic,
                   ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '— $authorId',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Kutipan Hari Ini',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: onRefresh,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              tooltip: 'Kutipan Baru (GET)',
+                            ),
+                          ],
                         ),
-                      ),
+                        Text(
+                          '"$quoteId"',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontStyle: FontStyle.italic,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '— $authorId',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: isPostingFavorite
+                                  ? null
+                                  : () => onSendFavorite(translatedQuote),
+                              icon: isPostingFavorite
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.favorite_border, size: 16),
+                              label: const Text('Favoritkan'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    TextButton.icon(
-                      onPressed: isPostingFavorite
-                          ? null
-                          : () => onSendFavorite(translatedQuote),
-                      icon: isPostingFavorite
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.favorite_border, size: 16),
-                      label: const Text('Favoritkan'),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -741,106 +967,118 @@ class _MotivationalQuoteCard extends StatelessWidget {
 }
 
 class _AppDrawer extends StatelessWidget {
+  final String userName;
   final String userEmail;
   final VoidCallback onLogout;
 
-  const _AppDrawer({required this.userEmail, required this.onLogout});
+  const _AppDrawer({
+    required this.userName,
+    required this.userEmail,
+    required this.onLogout,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const brandOrange = Color(0xFFFC4C02);
+
     return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          UserAccountsDrawerHeader(
-            decoration: const BoxDecoration(color: Color(0xFFFC4C02)),
-            accountName: const Text('KebiasaanKu'),
-            accountEmail: Text(userEmail),
-            currentAccountPicture: const CircleAvatar(
-              backgroundColor: Colors.white,
-              child: Icon(
-                Icons.local_fire_department,
-                color: Color(0xFFFC4C02),
-                size: 30,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: brandOrange.withValues(alpha: 0.14),
+                    child: Text(
+                      userName.isNotEmpty
+                          ? userName[0].toUpperCase()
+                          : 'K',
+                      style: const TextStyle(
+                        color: brandOrange,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          userName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          userEmail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.dynamic_feed_outlined),
-            title: const Text('KebiasaanKu'),
-            onTap: () => Navigator.pop(context),
-          ),
-          ListTile(
-            leading: const Icon(Icons.add_circle_outline),
-            title: const Text('Tambah Kebiasaan Baru'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.pushNamed(context, '/habit-form');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.show_chart),
-            title: const Text('Statistik & Streak'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.pushNamed(context, '/stats');
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.settings_outlined),
-            title: const Text('Pengaturan & Sinkronisasi'),
-            onTap: () {
-              Navigator.pop(context);
-              Navigator.pushNamed(context, '/settings');
-            },
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('Keluar'),
-            onTap: onLogout,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SummaryStatBox extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _SummaryStatBox({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 11),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
+            const Divider(height: 1),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.home_outlined),
+                    title: const Text('KebiasaanKu'),
+                    onTap: () => Navigator.pop(context),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.add_circle_outline),
+                    title: const Text('Tambah Kebiasaan Baru'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.pushNamed(context, '/habit-form');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.bar_chart_rounded),
+                    title: const Text('Statistik & Streak'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.pushNamed(context, '/stats');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.settings_outlined),
+                    title: const Text('Pengaturan & Sinkronisasi'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.pushNamed(context, '/settings');
+                    },
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.logout, color: theme.colorScheme.error),
+              title: Text(
+                'Keluar',
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+              onTap: onLogout,
+            ),
+          ],
+        ),
       ),
     );
   }

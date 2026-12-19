@@ -26,6 +26,7 @@ class AuthProvider extends ChangeNotifier {
   bool get isFirebaseBacked => _authService.isFirebaseReady;
   String? get userId => _authService.activeUserId;
   String? get userEmail => _authService.activeEmail;
+  String? get displayName => _authService.activeDisplayName;
   String? get errorMessage => _errorMessage;
   Stream<AuthUser?> get authStateChanges => _authService.authStateChanges;
 
@@ -39,6 +40,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> login({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -48,6 +50,7 @@ class AuthProvider extends ChangeNotifier {
       final success = await _authService.login(
         email: email,
         password: password,
+        displayName: displayName,
       );
       if (!success) {
         _errorMessage =
@@ -66,6 +69,7 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> register({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -75,6 +79,7 @@ class AuthProvider extends ChangeNotifier {
       final success = await _authService.register(
         email: email,
         password: password,
+        displayName: displayName,
       );
       if (!success) {
         _errorMessage =

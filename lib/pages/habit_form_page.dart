@@ -166,131 +166,159 @@ class _HabitFormPageState extends State<HabitFormPage> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextFormField(
-                controller: _titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Kebiasaan',
-                  hintText: 'Contoh: Belajar Flutter, Jogging, Tidur 22:30',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.flag_outlined),
-                ),
-                validator: (val) {
-                  if (val == null || val.trim().isEmpty) {
-                    return 'Nama kebiasaan wajib diisi';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                initialValue: _selectedCategory,
-                decoration: const InputDecoration(
-                  labelText: 'Kategori',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.category_outlined),
-                ),
-                items: _categories
-                    .map(
-                      (cat) => DropdownMenuItem(value: cat, child: Text(cat)),
-                    )
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setState(() => _selectedCategory = val);
-                  }
-                },
-              ),
-              const SizedBox(height: 14),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: _titleController,
+                    decoration: InputDecoration(
+                      labelText: 'Nama Kebiasaan',
+                      hintText: 'Contoh: Membaca Buku, Jogging,',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.flag_outlined),
+                    ),
+                    validator: (val) {
+                      if (val == null || val.trim().isEmpty) {
+                        return 'Nama kebiasaan wajib diisi';
+                      }
+                      return null;
+                    },
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Target Per Minggu',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          Text(
-                            '$_targetPerWeek hari / minggu',
-                            style: const TextStyle(
-                              color: Color(0xFFFC4C02),
-                              fontWeight: FontWeight.bold,
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    initialValue: _selectedCategory,
+                    decoration: InputDecoration(
+                      labelText: 'Kategori',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.category_outlined),
+                    ),
+                    items: _categories
+                        .map(
+                          (cat) => DropdownMenuItem(value: cat, child: Text(cat)),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() => _selectedCategory = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Target Per Minggu',
+                              style: TextStyle(fontWeight: FontWeight.w600),
                             ),
-                          ),
-                        ],
-                      ),
-                      Slider(
-                        value: _targetPerWeek.toDouble(),
-                        min: 1,
-                        max: 7,
-                        divisions: 6,
-                        label: '$_targetPerWeek hari',
-                        onChanged: (val) {
-                          setState(() => _targetPerWeek = val.round());
-                        },
-                      ),
-                    ],
+                            Text(
+                              '$_targetPerWeek hari / minggu',
+                              style: const TextStyle(
+                                color: Color(0xFFFC4C02),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Slider(
+                          value: _targetPerWeek.toDouble(),
+                          min: 1,
+                          max: 7,
+                          divisions: 6,
+                          label: '$_targetPerWeek hari',
+                          onChanged: (val) {
+                            setState(() => _targetPerWeek = val.round());
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _minutesController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Target Durasi (Menit)',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.timer_outlined),
-                ),
-                validator: (val) {
-                  final parsed = int.tryParse((val ?? '').trim());
-                  if (parsed == null || parsed <= 0) {
-                    return 'Masukkan durasi minimal 1 menit';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 14),
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(
-                    color: Theme.of(context).colorScheme.outline,
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _minutesController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Target Durasi (Menit)',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.timer_outlined),
+                    ),
+                    validator: (val) {
+                      final parsed = int.tryParse((val ?? '').trim());
+                      if (parsed == null || parsed <= 0) {
+                        return 'Masukkan durasi minimal 1 menit';
+                      }
+                      return null;
+                    },
                   ),
-                ),
-                leading: const Icon(Icons.alarm),
-                title: const Text('Jam Pengingat'),
-                subtitle: Text('Pengingat harian pada pukul $_reminderTime'),
-                trailing: const Icon(Icons.edit_calendar_outlined),
-                onTap: _pickReminderTime,
+                  const SizedBox(height: 14),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    leading: const Icon(Icons.alarm),
+                    title: const Text('Jam Pengingat'),
+                    subtitle: Text('Pengingat harian pada pukul $_reminderTime'),
+                    trailing: const Icon(Icons.edit_calendar_outlined),
+                    onTap: _pickReminderTime,
+                  ),
+                  const SizedBox(height: 22),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFFC4C02),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: _isSaving ? null : _saveHabit,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: Text(
+                        isEditMode ? 'Perbarui Kebiasaan' : 'Simpan Kebiasaan',
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: _isSaving ? null : _saveHabit,
-                icon: _isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_outlined),
-                label: Text(
-                  isEditMode ? 'Perbarui Kebiasaan' : 'Simpan Kebiasaan',
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

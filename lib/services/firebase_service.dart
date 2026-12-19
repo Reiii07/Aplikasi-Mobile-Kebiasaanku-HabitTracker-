@@ -21,7 +21,13 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 /// Layanan integrasi Cloud Firestore (CRUD + Realtime StreamBuilder) dan FCM.
 class FirebaseService {
-  final ValueNotifier<String?> lastNotificationNotifier = ValueNotifier(null);
+  static final ValueNotifier<String?> lastNotificationGlobal =
+      ValueNotifier(null);
+  static bool _listenersAttached = false;
+  static String? _activeMessagingUserId;
+
+  final ValueNotifier<String?> lastNotificationNotifier =
+      lastNotificationGlobal;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
 
   bool get isFirebaseReady => Firebase.apps.isNotEmpty;
@@ -115,6 +121,30 @@ class FirebaseService {
         .toList();
   }
 
+  Future<void> saveUserProfile({
+    required String userId,
+    required String email,
+    String? displayName,
+  }) async {
+    if (!isFirebaseReady) return;
+    final cleanName = displayName?.trim();
+    await _userDoc(userId).set({
+      'email': email.trim(),
+      if (cleanName != null && cleanName.isNotEmpty) 'displayName': cleanName,
+      'updatedAt': DateTime.now().toIso8601String(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<String?> fetchUserDisplayName(String userId) async {
+    if (!isFirebaseReady) return null;
+    try {
+      final snap = await _userDoc(userId).get();
+      final name = snap.data()?['displayName']?.toString().trim();
+      if (name != null && name.isNotEmpty) return name;
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> saveUserSettings({
     required String userId,
     required bool reminderEnabled,
@@ -150,6 +180,8 @@ class FirebaseService {
       return null;
     }
 
+    _activeMessagingUserId = userId;
+
     // ignore: deprecated_member_use
     final token = await messaging.getToken();
     if (token != null && token.isNotEmpty) {
@@ -162,12 +194,18 @@ class FirebaseService {
       }
     }
 
+    if (_listenersAttached) {
+      return token;
+    }
+    _listenersAttached = true;
+
     _subscriptions.add(
       // ignore: deprecated_member_use
       messaging.onTokenRefresh.listen((newToken) async {
         await prefsHelper.saveFcmToken(newToken);
-        if (userId != null) {
-          await _userDoc(userId).set({
+        final uid = _activeMessagingUserId;
+        if (uid != null) {
+          await _userDoc(uid).set({
             'fcmToken': newToken,
             'updatedAt': DateTime.now().toIso8601String(),
           }, SetOptions(merge: true));
@@ -180,7 +218,7 @@ class FirebaseService {
       FirebaseMessaging.onMessage.listen((message) {
         final title = message.notification?.title ?? 'Pengingat KebiasaanKu';
         final body = message.notification?.body ?? 'Waktunya cek kebiasaan harianmu!';
-        lastNotificationNotifier.value = '$title: $body';
+        lastNotificationNotifier.value = '[Foreground] $title: $body';
         onForegroundMessage?.call(message);
       }),
     );
@@ -190,7 +228,7 @@ class FirebaseService {
       FirebaseMessaging.onMessageOpenedApp.listen((message) {
         final title = message.notification?.title ?? 'Pengingat KebiasaanKu';
         final body = message.notification?.body ?? 'Notifikasi dibuka.';
-        lastNotificationNotifier.value = '$title: $body';
+        lastNotificationNotifier.value = '[Background] $title: $body';
         onOpenedFromNotification?.call(message);
       }),
     );
@@ -200,7 +238,7 @@ class FirebaseService {
     if (initialMessage != null) {
       final title = initialMessage.notification?.title ?? 'Pengingat KebiasaanKu';
       final body = initialMessage.notification?.body ?? 'Dibuka dari notifikasi.';
-      lastNotificationNotifier.value = '$title: $body';
+      lastNotificationNotifier.value = '[Terminated] $title: $body';
       onOpenedFromNotification?.call(initialMessage);
     }
 
@@ -212,6 +250,5 @@ class FirebaseService {
       await sub.cancel();
     }
     _subscriptions.clear();
-    lastNotificationNotifier.dispose();
   }
 }

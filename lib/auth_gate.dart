@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../main.dart';
 import 'pages/home_habit_page.dart';
 import 'pages/login_page.dart';
 import 'services/firebase_service.dart';
@@ -64,11 +65,17 @@ class _AuthGateState extends State<AuthGate> {
         prefsHelper: PrefsHelper(),
         userId: userId,
         onForegroundMessage: (message) {
-          if (!mounted) return;
           final title = message.notification?.title ?? 'Pengingat KebiasaanKu';
           final body =
               message.notification?.body ?? 'Waktunya cek kebiasaan harianmu!';
-          ScaffoldMessenger.of(context).showSnackBar(
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
+            SnackBar(content: Text('$title — $body')),
+          );
+        },
+        onOpenedFromNotification: (message) {
+          final title = message.notification?.title ?? 'Pengingat KebiasaanKu';
+          final body = message.notification?.body ?? 'Notifikasi dibuka.';
+          rootScaffoldMessengerKey.currentState?.showSnackBar(
             SnackBar(content: Text('$title — $body')),
           );
         },

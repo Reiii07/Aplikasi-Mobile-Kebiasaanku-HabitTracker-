@@ -1,33 +1,46 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
-import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core/firebase_core.dart' show Firebase;
 
 import '../storage/prefs_helper.dart';
+import 'firebase_service.dart';
 
 /// Representasi user terautentikasi yang seragam untuk mode Firebase maupun lokal.
 class AuthUser {
   final String uid;
   final String email;
+  final String? displayName;
 
-  const AuthUser({required this.uid, required this.email});
+  const AuthUser({
+    required this.uid,
+    required this.email,
+    this.displayName,
+  });
 }
 
 /// Layanan autentikasi yang mendukung Firebase Authentication saat aktif
 /// dan fallback sesi lokal untuk pengujian/pengembangan offline.
 class AuthService {
   final PrefsHelper _prefsHelper;
+  final FirebaseService _firebaseService;
   final StreamController<AuthUser?> _localAuthController =
       StreamController<AuthUser?>.broadcast();
 
   final Map<String, String> _localAccounts = {
     'mahasiswa@kebiasaanku.id': '123456',
   };
+  final Map<String, String> _localDisplayNames = {
+    'mahasiswa@kebiasaanku.id': 'Mahasiswa',
+  };
 
   AuthUser? _localUser;
 
-  AuthService({PrefsHelper? prefsHelper})
-    : _prefsHelper = prefsHelper ?? PrefsHelper();
+  AuthService({
+    PrefsHelper? prefsHelper,
+    FirebaseService? firebaseService,
+  }) : _prefsHelper = prefsHelper ?? PrefsHelper(),
+       _firebaseService = firebaseService ?? FirebaseService();
 
   bool get isFirebaseReady => Firebase.apps.isNotEmpty;
 
@@ -35,20 +48,29 @@ class AuthService {
     if (isFirebaseReady) {
       final fbUser = fb_auth.FirebaseAuth.instance.currentUser;
       if (fbUser == null) return null;
-      return AuthUser(uid: fbUser.uid, email: fbUser.email ?? '');
+      return AuthUser(
+        uid: fbUser.uid,
+        email: fbUser.email ?? '',
+        displayName: fbUser.displayName,
+      );
     }
     return _localUser;
   }
 
   String? get activeUserId => currentUser?.uid;
   String? get activeEmail => currentUser?.email;
+  String? get activeDisplayName => currentUser?.displayName;
   bool get isLoggedIn => currentUser != null;
 
   Stream<AuthUser?> get authStateChanges {
     if (isFirebaseReady) {
       return fb_auth.FirebaseAuth.instance.authStateChanges().map((user) {
         if (user == null) return null;
-        return AuthUser(uid: user.uid, email: user.email ?? '');
+        return AuthUser(
+          uid: user.uid,
+          email: user.email ?? '',
+          displayName: user.displayName,
+        );
       });
     }
     return _localAuthController.stream;
@@ -59,7 +81,11 @@ class AuthService {
     if (isFirebaseReady) return;
     final lastEmail = await _prefsHelper.getLastUserEmail();
     if (lastEmail != null && lastEmail.isNotEmpty) {
-      _localUser = AuthUser(uid: lastEmail, email: lastEmail);
+      _localUser = AuthUser(
+        uid: lastEmail,
+        email: lastEmail,
+        displayName: _localDisplayNames[lastEmail],
+      );
       _localAuthController.add(_localUser);
     }
   }
@@ -67,8 +93,10 @@ class AuthService {
   Future<bool> login({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
+    final cleanName = displayName?.trim();
 
     if (isFirebaseReady) {
       final credential = await fb_auth.FirebaseAuth.instance
@@ -78,6 +106,22 @@ class AuthService {
           );
       final user = credential.user;
       if (user != null) {
+        if (cleanName != null && cleanName.isNotEmpty) {
+          try {
+            await user.updateDisplayName(cleanName);
+          } catch (_) {}
+        }
+        final resolvedName =
+            (cleanName != null && cleanName.isNotEmpty)
+                ? cleanName
+                : user.displayName;
+        try {
+          await _firebaseService.saveUserProfile(
+            userId: user.uid,
+            email: user.email ?? normalizedEmail,
+            displayName: resolvedName,
+          );
+        } catch (_) {}
         await _prefsHelper.saveLastUserEmail(user.email ?? normalizedEmail);
         return true;
       }
@@ -89,7 +133,14 @@ class AuthService {
     if (savedPassword == null || savedPassword != password) {
       return false;
     }
-    _localUser = AuthUser(uid: normalizedEmail, email: normalizedEmail);
+    if (cleanName != null && cleanName.isNotEmpty) {
+      _localDisplayNames[normalizedEmail] = cleanName;
+    }
+    _localUser = AuthUser(
+      uid: normalizedEmail,
+      email: normalizedEmail,
+      displayName: _localDisplayNames[normalizedEmail],
+    );
     await _prefsHelper.saveLastUserEmail(normalizedEmail);
     _localAuthController.add(_localUser);
     return true;
@@ -98,8 +149,10 @@ class AuthService {
   Future<bool> register({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
+    final cleanName = displayName?.trim();
     if (normalizedEmail.isEmpty ||
         !normalizedEmail.contains('@') ||
         password.length < 6) {
@@ -114,6 +167,18 @@ class AuthService {
           );
       final user = credential.user;
       if (user != null) {
+        if (cleanName != null && cleanName.isNotEmpty) {
+          try {
+            await user.updateDisplayName(cleanName);
+          } catch (_) {}
+        }
+        try {
+          await _firebaseService.saveUserProfile(
+            userId: user.uid,
+            email: user.email ?? normalizedEmail,
+            displayName: cleanName,
+          );
+        } catch (_) {}
         await _prefsHelper.saveLastUserEmail(user.email ?? normalizedEmail);
         return true;
       }
@@ -125,7 +190,14 @@ class AuthService {
       return false;
     }
     _localAccounts[normalizedEmail] = password;
-    _localUser = AuthUser(uid: normalizedEmail, email: normalizedEmail);
+    if (cleanName != null && cleanName.isNotEmpty) {
+      _localDisplayNames[normalizedEmail] = cleanName;
+    }
+    _localUser = AuthUser(
+      uid: normalizedEmail,
+      email: normalizedEmail,
+      displayName: _localDisplayNames[normalizedEmail],
+    );
     await _prefsHelper.saveLastUserEmail(normalizedEmail);
     _localAuthController.add(_localUser);
     return true;
