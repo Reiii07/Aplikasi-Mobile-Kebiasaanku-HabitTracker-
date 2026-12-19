@@ -9,10 +9,15 @@ import 'package:kebiasaanku/state/app_settings_provider.dart';
 import 'package:kebiasaanku/state/auth_provider.dart';
 import 'package:kebiasaanku/state/habit_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/fake_services.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('HomeHabitPage shows quote via FutureBuilder and records check-in', (
     WidgetTester tester,
   ) async {
@@ -55,11 +60,9 @@ void main() {
     expect(find.text('Belajar Rutin'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('Check-in').first, 200);
-    await tester.tap(find.text('Check-in').first);
+    await tester.drag(find.byType(ListView), const Offset(0, -140));
     await tester.pumpAndSettle();
-
-    expect(find.text('Simpan Check-in'), findsOneWidget);
-    await tester.tap(find.text('Simpan Check-in'));
+    await tester.tap(find.text('Check-in').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Selesai'), findsOneWidget);
@@ -79,7 +82,7 @@ void main() {
         errorToThrow: TimeoutException('Request timeout'),
         cached: const QuoteModel(
           id: 2,
-          quote: 'Kutipan cache offline tetap tampil.',
+          quote: 'Kutipan yang tersimpan untuk mode luring.',
           author: 'Offline',
         ),
       ),
@@ -104,9 +107,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Koneksi API kutipan timeout. Menampilkan kutipan tersimpan.'),
+      find.text(
+        'Koneksi API kutipan habis waktu. Menampilkan kutipan tersimpan.',
+      ),
       findsOneWidget,
     );
-    expect(find.text('"Kutipan cache offline tetap tampil."'), findsOneWidget);
+    expect(
+      find.text('"Kutipan yang tersimpan untuk mode luring."'),
+      findsOneWidget,
+    );
   });
 }

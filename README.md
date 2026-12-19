@@ -83,6 +83,8 @@ test/
   widget_test.dart
 integration_test/
   app_test.dart
+tool/
+  build_release.ps1
 firestore.rules
 ```
 
@@ -104,7 +106,7 @@ firestore.rules
 - **Tabel `habit_logs`**: `id` (PK), `habit_id` (FK -> `habits.id`), `user_id`, `log_date` (`YYYY-MM-DD`), `is_completed`, `quick_note`, `is_synced`, `updated_at`.
 
 ### 2. Cloud Firestore
-- `users/{uid}`: `{ reminderEnabled, defaultReminderTime, fcmToken, updatedAt }`
+- `users/{uid}`: `{ displayName, email, reminderEnabled, defaultReminderTime, fcmToken, updatedAt }`
 - `users/{uid}/habits/{habitId}`: `{ id, userId, title, category, targetPerWeek, durationMinutes, reminderTime, isSynced, updatedAt, isDeleted }`
 - `users/{uid}/habit_logs/{logId}`: `{ id, habitId, userId, logDate, isCompleted, quickNote, isSynced, updatedAt }`
 

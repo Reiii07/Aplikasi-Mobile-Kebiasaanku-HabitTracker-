@@ -93,10 +93,12 @@ void main() {
       final regOk = await authProvider.register(
         email: 'baru@kebiasaanku.id',
         password: 'password123',
+        displayName: 'Fiqri',
       );
       expect(regOk, isTrue);
       expect(authProvider.isLoggedIn, isTrue);
       expect(authProvider.userEmail, 'baru@kebiasaanku.id');
+      expect(authProvider.displayName, 'Fiqri');
 
       await authProvider.logout();
       expect(authProvider.isLoggedIn, isFalse);

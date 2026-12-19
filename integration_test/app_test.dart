@@ -41,6 +41,10 @@ void main() {
 
     // 1. Login dengan akun uji
     await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama Pengguna'),
+      'Mahasiswa',
+    );
+    await tester.enterText(
       find.widgetWithText(TextFormField, 'Email'),
       'mahasiswa@kebiasaanku.id',
     );
@@ -52,7 +56,7 @@ void main() {
     await tester.tap(find.text('Masuk'));
     await tester.pumpAndSettle();
 
-    expect(find.text('KebiasaanKu Feed'), findsOneWidget);
+    expect(find.text('KebiasaanKu'), findsOneWidget);
 
     // 2. Tambah kebiasaan baru
     await tester.tap(find.text('Kebiasaan Baru'));
@@ -74,10 +78,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Statistik & Streak'), findsOneWidget);
 
-    // Kembali ke Feed lalu ke Pengaturan
+    // Kembali ke Feed lalu ke Pengaturan lewat Drawer
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Pengaturan'));
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pengaturan & Sinkronisasi'));
     await tester.pumpAndSettle();
 
     expect(find.text('Mode Gelap'), findsOneWidget);

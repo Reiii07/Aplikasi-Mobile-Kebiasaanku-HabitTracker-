@@ -35,6 +35,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(MaterialApp), findsOneWidget);
-    expect(find.text('Masuk — KebiasaanKu'), findsOneWidget);
+    expect(find.text('Masuk ke Akun'), findsOneWidget);
   });
 }

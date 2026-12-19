@@ -73,6 +73,9 @@ class FakeAuthService extends AuthService {
   final Map<String, String> accounts = {
     'mahasiswa@kebiasaanku.id': '123456',
   };
+  final Map<String, String> displayNames = {
+    'mahasiswa@kebiasaanku.id': 'Mahasiswa',
+  };
   final StreamController<AuthUser?> _controller =
       StreamController<AuthUser?>.broadcast();
   AuthUser? _user;
@@ -96,10 +99,15 @@ class FakeAuthService extends AuthService {
   Future<bool> login({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     final key = email.trim().toLowerCase();
     if (accounts[key] != password) return false;
-    _user = AuthUser(uid: key, email: key);
+    final cleanName = displayName?.trim();
+    if (cleanName != null && cleanName.isNotEmpty) {
+      displayNames[key] = cleanName;
+    }
+    _user = AuthUser(uid: key, email: key, displayName: displayNames[key]);
     _controller.add(_user);
     return true;
   }
@@ -108,6 +116,7 @@ class FakeAuthService extends AuthService {
   Future<bool> register({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     final key = email.trim().toLowerCase();
     if (key.isEmpty || !key.contains('@') || password.length < 6) {
@@ -115,7 +124,11 @@ class FakeAuthService extends AuthService {
     }
     if (accounts.containsKey(key)) return false;
     accounts[key] = password;
-    _user = AuthUser(uid: key, email: key);
+    final cleanName = displayName?.trim();
+    if (cleanName != null && cleanName.isNotEmpty) {
+      displayNames[key] = cleanName;
+    }
+    _user = AuthUser(uid: key, email: key, displayName: displayNames[key]);
     _controller.add(_user);
     return true;
   }
