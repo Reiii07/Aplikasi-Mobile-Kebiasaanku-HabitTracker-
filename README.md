@@ -150,3 +150,11 @@ firestore.rules
   flutter build apk --release
   flutter build appbundle --release
   ```
+## Kredit & Alat Bantu
+- Pengembangan, *refaktor*, dan penyusunan draf dokumentasi dibantu menggunakan **Gemini** dan **Claude**.
+- Seluruh kode, konfigurasi, pengujian (`flutter analyze`, `flutter test`), dan bukti *release* tetap diperiksa serta divalidasi oleh anggota tim.
+
+## Catatan Rilis (`v1.0.0`)
+- **Build & UI:** *release* APK/AAB siap diuji dengan isolasi *styling* kartu sapaan `HomeHabitPage` (border `#FF5500`) dan aset notifikasi siluet `ic_stat_kebiasaanku`.
+- **Offline-First & Firebase:** penyimpanan lokal SQLite/`shared_preferences`, sinkronisasi ke Cloud Firestore, `firestore.rules`, serta FCM (*foreground*, *background*, *terminated*).
+- **Lampiran:** tautan video demo (3–5 menit, *release build*) dan *screenshot* bukti uji dilampirkan pada laporan PDF.
