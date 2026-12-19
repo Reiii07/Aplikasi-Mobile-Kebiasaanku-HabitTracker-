@@ -28,9 +28,11 @@ Future<void> main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-  } catch (_) {
-    // Jika DefaultFirebaseOptions belum diisi via `flutterfire configure`,
-    // aplikasi tetap berjalan penuh dalam mode offline-first SQLite lokal.
+  } catch (e, st) {
+    // Aplikasi tetap berjalan dalam mode offline-first SQLite lokal,
+    // tapi error Firebase dicetak supaya mudah dilacak.
+    debugPrint('Firebase gagal diinisialisasi: $e');
+    debugPrint('$st');
   }
 
   runApp(
