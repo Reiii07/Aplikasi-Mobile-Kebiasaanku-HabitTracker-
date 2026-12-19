@@ -10,7 +10,7 @@ Aplikasi mobile Flutter untuk membantu mahasiswa membangun kebiasaan belajar, ol
 |----|--------------|-----|-----------------|
 | 1 | *(Isi Nama Anggota 1)* | *(NIM)* | UI/Navigasi, State Management Provider, & Dokumentasi |
 | 2 | *(Isi Nama Anggota 2)* | *(NIM)* | REST API, Penyimpanan Lokal SQLite & `shared_preferences`, Sync |
-| 3 | *(Isi Nama Anggota 3)* | *(NIM)* | Integrasi Firebase (Auth, Firestore, Rules, FCM), Testing & Build |
+| 3 | Fiqri | 241011119 | Integrasi Firebase (Auth, Firestore, Rules, FCM), Testing & Build |
 
 ---
 
