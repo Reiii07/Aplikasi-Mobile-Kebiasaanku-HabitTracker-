@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -197,6 +197,7 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
   @override
   Widget build(BuildContext context) {
     const brandOrange = Color(0xFFFC4C02);
+    const haloOrangeBorder = Color(0xFFFF5500);
     final auth = context.watch<AuthProvider>();
     final theme = Theme.of(context);
     final greetingName =
@@ -220,8 +221,9 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                     : () async {
                         final msg = await habitProvider.syncNow();
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(msg)));
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text(msg)));
                       },
                 icon: Badge(
                   isLabelVisible: habitProvider.pendingSyncCount > 0,
@@ -273,8 +275,23 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               children: [
-                // Ringkasan Harian yang bersih & fokus pada angka
-                Card(
+                // Hanya kartu Halo yang diberi border oranye tebal + aksen halus
+                Container(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: haloOrangeBorder,
+                      width: 3.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: haloOrangeBorder.withValues(alpha: 0.22),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -321,8 +338,7 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                           child: LinearProgressIndicator(
                             value: completionRatio,
                             minHeight: 7,
-                            backgroundColor:
-                                brandOrange.withValues(alpha: 0.12),
+                            backgroundColor: brandOrange.withValues(alpha: 0.12),
                             valueColor: const AlwaysStoppedAnimation<Color>(
                               brandOrange,
                             ),
@@ -392,8 +408,9 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                             : () async {
                                 final msg = await habitProvider.syncNow();
                                 if (!context.mounted) return;
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(SnackBar(content: Text(msg)));
+                                ScaffoldMessenger.of(
+                                  context,
+                                ).showSnackBar(SnackBar(content: Text(msg)));
                               },
                         child: const Text('Sinkronkan'),
                       ),
@@ -569,8 +586,7 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                                 child: LinearProgressIndicator(
                                   value: weeklyProgress,
                                   minHeight: 5,
-                                  backgroundColor:
-                                      accent.withValues(alpha: 0.12),
+                                  backgroundColor: accent.withValues(alpha: 0.12),
                                   valueColor: AlwaysStoppedAnimation<Color>(
                                     isDone ? Colors.green : accent,
                                   ),
@@ -688,26 +704,14 @@ class _MotivationalQuoteCard extends StatelessWidget {
       'Perbaikan kecil setiap hari menumpuk menjadi hasil yang besar.',
       'KebiasaanKu',
     ),
-    (
-      'Konsistensi lebih penting daripada kesempurnaan.',
-      'KebiasaanKu',
-    ),
+    ('Konsistensi lebih penting daripada kesempurnaan.', 'KebiasaanKu'),
     (
       'Mulailah dari langkah kecil hari ini; besok akan berterima kasih.',
       'KebiasaanKu',
     ),
-    (
-      'Disiplin adalah jembatan antara tujuan dan pencapaian.',
-      'Jim Rohn',
-    ),
-    (
-      'Kita adalah apa yang kita lakukan berulang kali.',
-      'Aristoteles',
-    ),
-    (
-      'Fokus pada proses hari ini, hasilnya akan mengikuti.',
-      'KebiasaanKu',
-    ),
+    ('Disiplin adalah jembatan antara tujuan dan pencapaian.', 'Jim Rohn'),
+    ('Kita adalah apa yang kita lakukan berulang kali.', 'Aristoteles'),
+    ('Fokus pada proses hari ini, hasilnya akan mengikuti.', 'KebiasaanKu'),
   ];
 
   static const Map<String, String> _authorTranslations = {
@@ -994,9 +998,7 @@ class _AppDrawer extends StatelessWidget {
                     radius: 22,
                     backgroundColor: brandOrange.withValues(alpha: 0.14),
                     child: Text(
-                      userName.isNotEmpty
-                          ? userName[0].toUpperCase()
-                          : 'K',
+                      userName.isNotEmpty ? userName[0].toUpperCase() : 'K',
                       style: const TextStyle(
                         color: brandOrange,
                         fontWeight: FontWeight.bold,
