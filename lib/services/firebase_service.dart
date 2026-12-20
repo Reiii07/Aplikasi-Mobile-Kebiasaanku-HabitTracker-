@@ -90,6 +90,13 @@ class FirebaseService {
   Future<void> deleteHabit(String userId, String habitId) async {
     if (!isFirebaseReady) return;
     await _habitsRef(userId).doc(habitId).delete();
+    // Hapus juga log terkait di Firestore agar tidak menjadi orphan log.
+    final orphanLogs = await _logsRef(userId)
+        .where('habitId', isEqualTo: habitId)
+        .get();
+    for (final doc in orphanLogs.docs) {
+      await doc.reference.delete();
+    }
   }
 
   Future<void> upsertHabitLog(String userId, HabitLogModel log) async {
@@ -106,7 +113,9 @@ class FirebaseService {
 
   Future<List<HabitModel>> fetchRemoteHabits(String userId) async {
     if (!isFirebaseReady) return [];
-    final snap = await _habitsRef(userId).get();
+    final snap = await _habitsRef(
+      userId,
+    ).get(const GetOptions(source: Source.server));
     return snap.docs
         .map((doc) => HabitModel.fromMap({...doc.data(), 'id': doc.id}))
         .where((h) => !h.isDeleted)
@@ -115,7 +124,9 @@ class FirebaseService {
 
   Future<List<HabitLogModel>> fetchRemoteLogs(String userId) async {
     if (!isFirebaseReady) return [];
-    final snap = await _logsRef(userId).get();
+    final snap = await _logsRef(
+      userId,
+    ).get(const GetOptions(source: Source.server));
     return snap.docs
         .map((doc) => HabitLogModel.fromMap({...doc.data(), 'id': doc.id}))
         .toList();
