@@ -10,7 +10,7 @@ Aplikasi mobile Flutter untuk membantu mahasiswa membangun kebiasaan belajar, ol
 |----|--------------|-----|-----------------|
 | 1 | Muhammad Aqsha Ridwan | 241011089 | UI/Navigasi, State Management Provider, & Dokumentasi |
 | 2 | Rhere Frendra Saputra | 241011072 | REST API, Penyimpanan Lokal SQLite & `shared_preferences`, Sync |
-| 3 | Fiqri | 241011119 | Integrasi Firebase (Auth, Firestore, Rules, FCM), Testing & Build |
+| 3 | Muhammad Fiqri Sinrang| 241011119 | Integrasi Firebase (Auth, Firestore, Rules, FCM), Testing & Build |
 
 ---
 
