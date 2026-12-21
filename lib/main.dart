@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'auth_gate.dart';
 import 'firebase_options.dart';
+import 'pages/daily_logs_page.dart';
 import 'pages/habit_detail_page.dart';
 import 'pages/habit_form_page.dart';
 import 'pages/home_habit_page.dart';
@@ -112,6 +113,7 @@ class KebiasaanKuApp extends StatelessWidget {
         '/home': (_) => const HomeHabitPage(),
         '/habit-form': (_) => const HabitFormPage(),
         '/habit-detail': (_) => const HabitDetailPage(),
+        '/daily-logs': (_) => const DailyLogsPage(),
         '/stats': (_) => const StatsStreakPage(),
         '/settings': (_) => const SettingsPage(),
       },

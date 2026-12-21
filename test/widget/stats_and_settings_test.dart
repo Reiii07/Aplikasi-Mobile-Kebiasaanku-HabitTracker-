@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kebiasaanku/models/habit_model.dart';
+import 'package:kebiasaanku/pages/daily_logs_page.dart';
 import 'package:kebiasaanku/pages/habit_detail_page.dart';
 import 'package:kebiasaanku/pages/settings_page.dart';
 import 'package:kebiasaanku/pages/stats_streak_page.dart';
@@ -107,5 +108,39 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Batalkan Selesai Hari Ini'), findsOneWidget);
+    expect(find.text('Selesai'), findsOneWidget);
+
+    await tester.tap(find.text('Batalkan Selesai Hari Ini'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Belum selesai'), findsOneWidget);
+  });
+
+  testWidgets('DailyLogsPage displays selected date and toggles selesai/belum selesai', (
+    WidgetTester tester,
+  ) async {
+    final habitProvider = HabitProvider(
+      habitService: FakeHabitService(),
+      quoteService: FakeQuoteService(),
+    );
+    final testDate = DateTime(2026, 12, 21);
+    await habitProvider.loadInitialData(userId: 'u1');
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<HabitProvider>.value(
+        value: habitProvider,
+        child: MaterialApp(home: DailyLogsPage(initialDate: testDate)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026-12-21'), findsOneWidget);
+    expect(find.text('Status: Belum selesai'), findsNWidgets(2));
+
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Status: Selesai'), findsOneWidget);
+    expect(find.text('Status: Belum selesai'), findsOneWidget);
   });
 }

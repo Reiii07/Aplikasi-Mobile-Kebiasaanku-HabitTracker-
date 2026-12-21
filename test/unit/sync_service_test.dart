@@ -12,6 +12,7 @@ class _FakeCloudFirebaseService extends FirebaseService {
   final List<HabitModel> remoteHabits;
   final List<HabitLogModel> remoteLogs;
   final List<String> deletedLogIds = [];
+  final List<HabitLogModel> upsertedLogs = [];
 
   _FakeCloudFirebaseService({
     required this.remoteHabits,
@@ -28,6 +29,11 @@ class _FakeCloudFirebaseService extends FirebaseService {
   @override
   Future<List<HabitLogModel>> fetchRemoteLogs(String userId) async =>
       remoteLogs;
+
+  @override
+  Future<void> upsertHabitLog(String userId, HabitLogModel log) async {
+    upsertedLogs.add(log);
+  }
 
   @override
   Future<void> deleteHabitLog(String userId, String logId) async {
@@ -99,5 +105,44 @@ void main() {
     final savedLogs = await sqliteHelper.getHabitLogs('u1');
     expect(savedLogs.length, 1);
     expect(savedLogs.first.id, 'log_active');
+  });
+
+  test('SyncService pushes incomplete (Belum selesai) daily log to Firestore', () async {
+    final habit = HabitModel(
+      id: 'h1',
+      userId: 'u1',
+      title: 'Tidur Teratur',
+      targetPerWeek: 7,
+      reminderTime: '22:30',
+      isSynced: true,
+    );
+    await sqliteHelper.upsertHabit(habit);
+    await sqliteHelper.upsertHabitLog(
+      HabitLogModel(
+        id: 'log_h1_2026-12-21',
+        habitId: 'h1',
+        userId: 'u1',
+        logDate: '2026-12-21',
+        isCompleted: false,
+        quickNote: 'Belum tidur tepat waktu',
+        isSynced: false,
+      ),
+    );
+
+    final fakeFirebase = _FakeCloudFirebaseService(
+      remoteHabits: [habit],
+      remoteLogs: [],
+    );
+    final syncService = SyncService(
+      sqliteHelper: sqliteHelper,
+      firebaseService: fakeFirebase,
+      prefsHelper: FakePrefsHelper(),
+    );
+
+    final result = await syncService.syncAll('u1');
+    expect(result.syncedToCloud, isTrue);
+    expect(result.pushedLogs, 1);
+    expect(fakeFirebase.upsertedLogs.length, 1);
+    expect(fakeFirebase.upsertedLogs.first.isCompleted, isFalse);
   });
 }

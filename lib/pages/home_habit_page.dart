@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -142,14 +142,21 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
     }
   }
 
-  Future<void> _markHabitDone(HabitModel habit) async {
+  Future<void> _toggleHabitToday(HabitModel habit, bool currentlyDone) async {
+    final nextDone = !currentlyDone;
     await context.read<HabitProvider>().toggleHabitCompletion(
       habit,
-      isCompleted: true,
+      isCompleted: nextDone,
     );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('"${habit.title}" ditandai selesai!')),
+      SnackBar(
+        content: Text(
+          nextDone
+              ? '"${habit.title}" ditandai selesai!'
+              : '"${habit.title}" ditandai belum selesai.',
+        ),
+      ),
     );
   }
 
@@ -427,10 +434,25 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () => Navigator.pushNamed(context, '/stats'),
-                      icon: const Icon(Icons.bar_chart_rounded, size: 18),
-                      label: const Text('Statistik'),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () =>
+                              Navigator.pushNamed(context, '/daily-logs'),
+                          icon: const Icon(
+                            Icons.fact_check_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Catatan'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () =>
+                              Navigator.pushNamed(context, '/stats'),
+                          icon: const Icon(Icons.bar_chart_rounded, size: 18),
+                          label: const Text('Statistik'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -611,10 +633,9 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                                   const SizedBox(width: 8),
                                   FilledButton(
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: brandOrange,
+                                      backgroundColor:
+                                          isDone ? Colors.green : brandOrange,
                                       foregroundColor: Colors.white,
-                                      disabledBackgroundColor: Colors.green,
-                                      disabledForegroundColor: Colors.white,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 14,
                                         vertical: 8,
@@ -624,9 +645,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                     ),
-                                    onPressed: isDone
-                                        ? null
-                                        : () => _markHabitDone(habit),
+                                    onPressed: () =>
+                                        _toggleHabitToday(habit, isDone),
                                     child: Text(
                                       isDone ? 'Selesai' : 'Check-in',
                                       style: const TextStyle(
@@ -1049,6 +1069,14 @@ class _AppDrawer extends StatelessWidget {
                     onTap: () {
                       Navigator.pop(context);
                       Navigator.pushNamed(context, '/habit-form');
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.fact_check_outlined),
+                    title: const Text('Catatan Harian'),
+                    onTap: () {
+                      Navigator.pop(context);
+                      Navigator.pushNamed(context, '/daily-logs');
                     },
                   ),
                   ListTile(

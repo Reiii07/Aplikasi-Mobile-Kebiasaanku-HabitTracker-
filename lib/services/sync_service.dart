@@ -85,15 +85,9 @@ class SyncService {
       // 2. Push log harian yang belum tersinkron dari SQLite -> Firestore
       final unsyncedLogs = await _sqliteHelper.getUnsyncedLogs(userId);
       for (final log in unsyncedLogs) {
-        if (!log.isCompleted) {
-          await _firebaseService
-              .deleteHabitLog(userId, log.id)
-              .timeout(networkTimeout);
-        } else {
-          await _firebaseService
-              .upsertHabitLog(userId, log)
-              .timeout(networkTimeout);
-        }
+        await _firebaseService
+            .upsertHabitLog(userId, log)
+            .timeout(networkTimeout);
         await _sqliteHelper.markLogSynced(log.id);
         pushedLogs++;
       }
@@ -212,15 +206,9 @@ class SyncService {
   Future<void> syncSingleLog(String userId, HabitLogModel log) async {
     if (!_firebaseService.isFirebaseReady) return;
     try {
-      if (!log.isCompleted) {
-        await _firebaseService
-            .deleteHabitLog(userId, log.id)
-            .timeout(networkTimeout);
-      } else {
-        await _firebaseService
-            .upsertHabitLog(userId, log)
-            .timeout(networkTimeout);
-      }
+      await _firebaseService
+          .upsertHabitLog(userId, log)
+          .timeout(networkTimeout);
       await _sqliteHelper.markLogSynced(log.id);
     } catch (_) {}
   }

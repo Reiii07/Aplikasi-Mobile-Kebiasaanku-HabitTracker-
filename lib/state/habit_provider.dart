@@ -185,6 +185,21 @@ class HabitProvider extends ChangeNotifier {
     return list;
   }
 
+  HabitLogModel? getLogForDate(String habitId, DateTime date) {
+    final dateStr = formatDate(date);
+    for (final log in _allLogs) {
+      if (log.habitId == habitId && log.logDate == dateStr) {
+        return log;
+      }
+    }
+    return null;
+  }
+
+  List<HabitLogModel> getLogsForDate(DateTime date) {
+    final dateStr = formatDate(date);
+    return _allLogs.where((log) => log.logDate == dateStr).toList();
+  }
+
   List<DailyCompletionStat> getWeeklyStats({DateTime? referenceDate}) {
     final today = _dateOnly(referenceDate ?? DateTime.now());
     final totalHabits = _habits.length;
@@ -299,39 +314,35 @@ class HabitProvider extends ChangeNotifier {
   Future<void> toggleHabitCompletion(
     HabitModel habit, {
     required bool isCompleted,
-    String quickNote = '',
+    String? quickNote,
     DateTime? date,
   }) async {
     final targetDateStr = formatDate(date ?? DateTime.now());
     final todayStr = formatDate(DateTime.now());
     final logId = 'log_${habit.id}_$targetDateStr';
+    final existing = getLogForDate(habit.id, date ?? DateTime.now());
+    final resolvedNote = (quickNote ?? existing?.quickNote ?? '').trim();
 
-    if (isCompleted) {
-      final log = HabitLogModel(
-        id: logId,
-        habitId: habit.id,
-        userId: _activeUserId,
-        logDate: targetDateStr,
-        isCompleted: true,
-        quickNote: quickNote.trim(),
-        isSynced: false,
-      );
-      _upsertLocalLogInMemory(log);
-      if (targetDateStr == todayStr) {
+    final log = HabitLogModel(
+      id: logId,
+      habitId: habit.id,
+      userId: _activeUserId,
+      logDate: targetDateStr,
+      isCompleted: isCompleted,
+      quickNote: resolvedNote,
+      isSynced: false,
+    );
+
+    _upsertLocalLogInMemory(log);
+    if (targetDateStr == todayStr) {
+      if (isCompleted) {
         _todayLogs[habit.id] = log;
-      }
-      notifyListeners();
-      await _habitService.saveLog(log);
-    } else {
-      _allLogs.removeWhere(
-        (l) => l.habitId == habit.id && l.logDate == targetDateStr,
-      );
-      if (targetDateStr == todayStr) {
+      } else {
         _todayLogs.remove(habit.id);
       }
-      notifyListeners();
-      await _habitService.removeLog(_activeUserId, habit.id, targetDateStr);
     }
+    notifyListeners();
+    await _habitService.saveLog(log);
 
     _pendingSyncCount = await _habitService.countPendingSync(_activeUserId);
     notifyListeners();

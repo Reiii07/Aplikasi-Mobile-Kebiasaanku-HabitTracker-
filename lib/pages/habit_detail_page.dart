@@ -8,11 +8,106 @@ import '../state/habit_provider.dart';
 
 /// Halaman detail kebiasaan yang menerima object model [HabitModel]
 /// via Navigator arguments, menampilkan streak, progres mingguan,
-/// serta riwayat log realtime (StreamBuilder saat Firebase aktif / SQLite lokal).
+/// serta catatan harian (tanggal, selesai atau belum) secara realtime.
 class HabitDetailPage extends StatelessWidget {
   final HabitModel? habit;
 
   const HabitDetailPage({super.key, this.habit});
+
+  Future<void> _showDailyLogDialog(
+    BuildContext context,
+    HabitModel targetHabit, {
+    DateTime? initialDate,
+    bool initialCompleted = true,
+    String initialNote = '',
+  }) async {
+    final now = DateTime.now();
+    var selectedDate = initialDate ?? DateTime(now.year, now.month, now.day);
+    var isCompleted = initialCompleted;
+    final noteController = TextEditingController(text: initialNote);
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Catatan Harian'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.calendar_today_outlined),
+                    title: const Text('Tanggal'),
+                    subtitle: Text(HabitProvider.formatDate(selectedDate)),
+                    trailing: TextButton(
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: dialogContext,
+                          initialDate: selectedDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(now.year + 1, 12, 31),
+                        );
+                        if (picked != null) {
+                          setDialogState(() {
+                            selectedDate = DateTime(
+                              picked.year,
+                              picked.month,
+                              picked.day,
+                            );
+                          });
+                        }
+                      },
+                      child: const Text('Ubah'),
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(isCompleted ? 'Selesai' : 'Belum selesai'),
+                    subtitle: const Text('Status pelaksanaan'),
+                    value: isCompleted,
+                    onChanged: (val) => setDialogState(() => isCompleted = val),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: noteController,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Catatan (opsional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('Simpan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    final noteText = noteController.text.trim();
+    WidgetsBinding.instance.addPostFrameCallback((_) => noteController.dispose());
+
+    if (saved != true || !context.mounted) return;
+    await context.read<HabitProvider>().toggleHabitCompletion(
+      targetHabit,
+      isCompleted: isCompleted,
+      quickNote: noteText,
+      date: selectedDate,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -146,10 +241,20 @@ class HabitDetailPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text(
-            'Riwayat Check-in',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Catatan Harian',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              TextButton.icon(
+                onPressed: () => _showDailyLogDialog(context, latestHabit),
+                icon: const Icon(Icons.edit_calendar_outlined, size: 18),
+                label: const Text('Catat Tanggal'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           if (firebaseService.isFirebaseReady)
@@ -170,11 +275,31 @@ class HabitDetailPage extends StatelessWidget {
                 final logs =
                     snapshot.data ??
                     habitProvider.getLogsForHabit(latestHabit.id);
-                return _LogsList(logs: logs);
+                final sorted = List<HabitLogModel>.from(logs)
+                  ..sort((a, b) => b.logDate.compareTo(a.logDate));
+                return _LogsList(
+                  logs: sorted,
+                  onTapLog: (log) => _showDailyLogDialog(
+                    context,
+                    latestHabit,
+                    initialDate: DateTime.tryParse(log.logDate),
+                    initialCompleted: log.isCompleted,
+                    initialNote: log.quickNote,
+                  ),
+                );
               },
             )
           else
-            _LogsList(logs: habitProvider.getLogsForHabit(latestHabit.id)),
+            _LogsList(
+              logs: habitProvider.getLogsForHabit(latestHabit.id),
+              onTapLog: (log) => _showDailyLogDialog(
+                context,
+                latestHabit,
+                initialDate: DateTime.tryParse(log.logDate),
+                initialCompleted: log.isCompleted,
+                initialNote: log.quickNote,
+              ),
+            ),
         ],
       ),
     );
@@ -204,8 +329,9 @@ class _DetailMetric extends StatelessWidget {
 
 class _LogsList extends StatelessWidget {
   final List<HabitLogModel> logs;
+  final void Function(HabitLogModel log) onTapLog;
 
-  const _LogsList({required this.logs});
+  const _LogsList({required this.logs, required this.onTapLog});
 
   @override
   Widget build(BuildContext context) {
@@ -213,7 +339,7 @@ class _LogsList extends StatelessWidget {
       return const Card(
         child: Padding(
           padding: EdgeInsets.all(16),
-          child: Text('Belum ada riwayat check-in untuk kebiasaan ini.'),
+          child: Text('Belum ada catatan harian untuk kebiasaan ini.'),
         ),
       );
     }
@@ -223,13 +349,37 @@ class _LogsList extends StatelessWidget {
           .map(
             (log) => Card(
               child: ListTile(
+                onTap: () => onTapLog(log),
                 leading: Icon(
                   log.isCompleted
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
-                  color: log.isCompleted ? Colors.green : null,
+                  color: log.isCompleted ? Colors.green : Colors.orange,
                 ),
-                title: Text('Tanggal: ${log.logDate}'),
+                title: Row(
+                  children: [
+                    Expanded(child: Text('Tanggal: ${log.logDate}')),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (log.isCompleted ? Colors.green : Colors.orange)
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        log.isCompleted ? 'Selesai' : 'Belum selesai',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: log.isCompleted ? Colors.green : Colors.orange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 subtitle: Text(
                   log.quickNote.isEmpty ? 'Tanpa catatan' : log.quickNote,
                 ),
