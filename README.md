@@ -1,4 +1,4 @@
-# KebiasaanKu (Habit Tracker) — Soal F
+# KebiasaanKu (Habit Tracker) Pelacak Rutinitas Harian — Soal F
 
 Aplikasi mobile Flutter untuk membantu mahasiswa membangun kebiasaan belajar, olahraga, dan tidur teratur dengan pelacakan harian, perhitungan beruntun (*streak*), statistik mingguan, penyimpanan lokal *offline-first* (SQLite & `shared_preferences`), konsumsi REST API kutipan motivasi, serta integrasi Firebase (Authentication, Cloud Firestore, Security Rules, dan FCM).
 
