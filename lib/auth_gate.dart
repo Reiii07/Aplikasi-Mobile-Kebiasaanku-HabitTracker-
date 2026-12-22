@@ -4,13 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../main.dart';
-import 'pages/home_habit_page.dart';
-import 'pages/login_page.dart';
-import 'services/firebase_service.dart';
-import 'state/app_settings_provider.dart';
-import 'state/auth_provider.dart';
-import 'state/habit_provider.dart';
-import 'storage/prefs_helper.dart';
+import '../pages/login_page.dart';
+import '../services/firebase_service.dart';
+import '../state/app_settings_provider.dart';
+import '../state/auth_provider.dart';
+import '../state/habit_provider.dart';
+import '../storage/prefs_helper.dart';
 
 /// Gerbang autentikasi yang menjaga sesi pengguna tetap aktif (Firebase Auth / sesi lokal)
 /// dan menginisialisasi data pengguna serta FCM saat berhasil masuk.
@@ -103,7 +102,7 @@ class _AuthGateState extends State<AuthGate> {
               if (mounted) _onAuthenticated(uid);
             });
           }
-          return const HomeHabitPage();
+          return const MainShellPage(initialIndex: 0);
         }
 
         _loadedForUserId = null;
