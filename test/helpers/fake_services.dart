@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:kebiasaanku/services/api_service.dart';
 import 'package:kebiasaanku/models/habit_log_model.dart';
 import 'package:kebiasaanku/models/habit_model.dart';
 import 'package:kebiasaanku/models/quote_model.dart';
@@ -70,9 +71,7 @@ class FakeFirebaseService extends FirebaseService {
 }
 
 class FakeAuthService extends AuthService {
-  final Map<String, String> accounts = {
-    'mahasiswa@kebiasaanku.id': '123456',
-  };
+  final Map<String, String> accounts = {'mahasiswa@kebiasaanku.id': '123456'};
   final Map<String, String> displayNames = {
     'mahasiswa@kebiasaanku.id': 'Mahasiswa',
   };
@@ -248,9 +247,7 @@ class FakeHabitService extends HabitService {
 
   @override
   Future<void> removeLog(String userId, String habitId, String logDate) async {
-    storeLogs.removeWhere(
-      (l) => l.habitId == habitId && l.logDate == logDate,
-    );
+    storeLogs.removeWhere((l) => l.habitId == habitId && l.logDate == logDate);
   }
 
   @override
@@ -281,12 +278,14 @@ class FakeHabitService extends HabitService {
 
 class FakeQuoteService extends QuoteService {
   QuoteModel quoteToReturn;
+  FavoriteQuoteSyncResult? favoriteSyncResultToReturn;
   Object? errorToThrow;
   QuoteModel? cached;
   int sendFavoriteCalls = 0;
 
   FakeQuoteService({
     QuoteModel? quoteToReturn,
+    this.favoriteSyncResultToReturn,
     this.errorToThrow,
     this.cached,
   }) : quoteToReturn =
@@ -316,8 +315,15 @@ class FakeQuoteService extends QuoteService {
   }
 
   @override
-  Future<Map<String, dynamic>> sendFavoriteQuote(QuoteModel quote) async {
+  Future<FavoriteQuoteSyncResult> sendFavoriteQuote(QuoteModel quote) async {
     sendFavoriteCalls++;
-    return {'id': 999, 'quoteId': quote.id};
+    return favoriteSyncResultToReturn ??
+        FavoriteQuoteSyncResult(
+          savedLocally: true,
+          synced: true,
+          isOffline: false,
+          message: 'Tersimpan ke favorit (ID: 999)',
+          serverResponse: <String, dynamic>{'id': 999, 'quoteId': quote.id},
+        );
   }
 }

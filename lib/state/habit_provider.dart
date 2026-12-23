@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/habit_log_model.dart';
 import '../models/habit_model.dart';
 import '../models/quote_model.dart';
+import '../services/api_service.dart';
 import '../services/habit_service.dart';
 import '../services/quote_service.dart';
 
@@ -41,6 +42,8 @@ class HabitProvider extends ChangeNotifier {
   String _activeUserId = 'local-user';
   int _pendingSyncCount = 0;
   String? _lastSyncMessage;
+  String? _quoteSyncMessage;
+  bool _quoteSyncPending = false;
   bool _isLoading = false;
   bool _isSyncing = false;
   String? _errorMessage;
@@ -52,6 +55,8 @@ class HabitProvider extends ChangeNotifier {
   String get activeUserId => _activeUserId;
   int get pendingSyncCount => _pendingSyncCount;
   String? get lastSyncMessage => _lastSyncMessage;
+  String? get quoteSyncMessage => _quoteSyncMessage;
+  bool get quoteSyncPending => _quoteSyncPending;
   bool get isLoading => _isLoading;
   bool get isSyncing => _isSyncing;
   String? get errorMessage => _errorMessage;
@@ -383,8 +388,12 @@ class HabitProvider extends ChangeNotifier {
     return _quoteService.getCachedQuote();
   }
 
-  Future<Map<String, dynamic>> sendFavoriteQuote(QuoteModel quote) {
-    return _quoteService.sendFavoriteQuote(quote);
+  Future<FavoriteQuoteSyncResult> sendFavoriteQuote(QuoteModel quote) async {
+    final result = await _quoteService.sendFavoriteQuote(quote);
+    _quoteSyncMessage = result.message;
+    _quoteSyncPending = result.savedLocally && !result.synced;
+    notifyListeners();
+    return result;
   }
 
   Future<void> refreshQuote() async {

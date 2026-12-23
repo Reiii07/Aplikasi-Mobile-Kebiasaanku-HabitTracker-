@@ -42,8 +42,13 @@ class QuoteService {
     }
   }
 
-  /// Mengirim kutipan favorit ke endpoint REST API (operasi tulis POST).
-  Future<Map<String, dynamic>> sendFavoriteQuote(QuoteModel quote) async {
+  /// Menyimpan kutipan favorit ke lokal terlebih dahulu, lalu mencoba sinkronisasi
+  /// ke endpoint REST API (operasi tulis POST).
+  Future<FavoriteQuoteSyncResult> sendFavoriteQuote(QuoteModel quote) async {
+    // 1. Pastikan kutipan tetap tersimpan di lokal (offline-first).
+    await _prefsHelper.saveQuote(quote);
+
+    // 2. Coba kirim ke server; jika offline/timeout, hasilnya tetap savedLocally: true.
     return _apiService.sendFavoriteQuote(quote);
   }
 }

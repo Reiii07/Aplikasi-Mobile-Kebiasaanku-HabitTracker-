@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -155,21 +155,38 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
       if (!mounted) return;
       setState(() => _favoriteQuoteKeys = updated);
 
-      final postId = result['id'] ?? 'OK';
       ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Tersimpan ke favorit (ID: $postId)')),
-      );
+      if (result.synced) {
+        final postId = result.serverResponse?['id'] ?? 'OK';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Tersimpan ke favorit (ID: $postId)')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.cloud_off, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(result.message)),
+              ],
+            ),
+          ),
+        );
+      }
     } on TimeoutException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Koneksi habis waktu.')),
+        const SnackBar(
+          content: Text(
+            'Kutipan tersimpan lokal, tetapi sinkronisasi habis waktu.',
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Gagal menyimpan: $e')));
     } finally {
       if (mounted) setState(() => _isPostingFavorite = false);
     }
@@ -259,7 +276,10 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.local_fire_department_rounded, color: _brandOrange),
+            const Icon(
+              Icons.local_fire_department_rounded,
+              color: _brandOrange,
+            ),
             const SizedBox(width: 8),
             Text(
               'KebiasaanKu',
@@ -280,9 +300,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                     : () async {
                         final msg = await habitProvider.syncNow();
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(
-                          context,
-                        ).showSnackBar(SnackBar(content: Text(msg)));
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(msg)));
                       },
                 icon: Badge(
                   isLabelVisible: habitProvider.pendingSyncCount > 0,
@@ -306,7 +325,9 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                 backgroundColor: _brandOrange.withValues(
                   alpha: isDark ? 0.22 : 0.12,
                 ),
-                foregroundColor: isDark ? const Color(0xFFFF8A52) : _brandOrange,
+                foregroundColor: isDark
+                    ? const Color(0xFFFF8A52)
+                    : _brandOrange,
               ),
               onPressed: () => Navigator.pushNamed(context, '/habit-form'),
               icon: const Icon(Icons.add_rounded, size: 18),
@@ -327,7 +348,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
           final completionRatio = habitProvider.completionRatioToday;
 
           final filteredHabits = habits.where((habit) {
-            final isDone = habitProvider.todayLogs[habit.id]?.isCompleted == true;
+            final isDone =
+                habitProvider.todayLogs[habit.id]?.isCompleted == true;
             return switch (_filter) {
               _HabitFilter.all => true,
               _HabitFilter.pending => !isDone,
@@ -411,7 +433,9 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: _brandOrange.withValues(alpha: isDark ? 0.16 : 0.10),
+                      color: _brandOrange.withValues(
+                        alpha: isDark ? 0.16 : 0.10,
+                      ),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
@@ -486,7 +510,8 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                         label: 'Selesai $completedCount',
                         selected: _filter == _HabitFilter.done,
                         color: doneGreen,
-                        onTap: () => setState(() => _filter = _HabitFilter.done),
+                        onTap: () =>
+                            setState(() => _filter = _HabitFilter.done),
                       ),
                     ],
                   ),
@@ -592,7 +617,12 @@ class _HomeHabitPageState extends State<HomeHabitPage> {
                                   bottom: BorderSide(color: hairline),
                                 ),
                               ),
-                              padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                12,
+                                14,
+                                12,
+                              ),
                               child: Column(
                                 children: [
                                   Row(

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -61,7 +62,7 @@ void main() {
       expect(() => api.getRandomQuote(), throwsA(isA<TimeoutException>()));
     });
 
-    test('sendFavoriteQuote sends POST body and returns decoded map', () async {
+    test('sendFavoriteQuote sends POST body and returns synced result', () async {
       final client = MockClient((request) async {
         expect(request.method, 'POST');
         final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -73,7 +74,25 @@ void main() {
       final result = await api.sendFavoriteQuote(
         const QuoteModel(id: 9, quote: 'Terus maju', author: 'Tester'),
       );
-      expect(result['id'], 101);
+      expect(result.savedLocally, isTrue);
+      expect(result.synced, isTrue);
+      expect(result.isOffline, isFalse);
+      expect(result.serverResponse?['id'], 101);
+    });
+
+    test('sendFavoriteQuote returns offline pending result on SocketException', () async {
+      final client = MockClient((_) async {
+        throw const SocketException('Failed host lookup');
+      });
+
+      final api = ApiService(client: client);
+      final result = await api.sendFavoriteQuote(
+        const QuoteModel(id: 9, quote: 'Terus maju', author: 'Tester'),
+      );
+      expect(result.savedLocally, isTrue);
+      expect(result.synced, isFalse);
+      expect(result.isOffline, isTrue);
+      expect(result.message, contains('offline'));
     });
   });
 }
